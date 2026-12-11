@@ -1,5 +1,5 @@
 {
-  "brand": "IsiZulu and isiXhosa dream symbol dictionary",
+  "brand": "Amaphupho dream symbol dictionary",
   "networks": [
     {
       "name": "dream_symbol_lexicon",
@@ -25,7 +25,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "This lexicon calls no other site."
+    "note": "This dictionary calls no other site."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

@@ -4,7 +4,7 @@
 import { parseSymbolRequest } from "./symbol-gate.js";
 import { EXAMPLE_LEXICON } from "./example-lexicon.js";
 
-export const ATTRIBUTION = "IsiZulu and isiXhosa dream symbol dictionary";
+export const ATTRIBUTION = "Amaphupho dream symbol dictionary";
 
 /**
  * The page this reply should be credited to. In the browser that is this origin.
