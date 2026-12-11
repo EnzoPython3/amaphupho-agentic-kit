@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Amaphupho assistant</title>
+    <style>
+      body { margin: 0; background: #f7eeea; color: #122125; font: 18px/1.5 system-ui, sans-serif; }
+      main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+      h1 { font-size: 2rem; line-height: 1.2; }
+      p { max-width: 40rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Amaphupho assistant</h1>
+      <p>This page is the open agent kit. The journal here is a sample held in the browser. Nothing is saved. The Amaphupho app is a separate product and is not in this kit.</p>
+      <section id="assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading">Ask the assistant</h2>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, fetch the runtime and reload.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./site.js"></script>
+  </body>
+</html>

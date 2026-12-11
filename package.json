@@ -5,7 +5,9 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "node --test agentic/symbol-names-gate/*.test.mjs"
+    "test": "node --test agentic/symbol-names-gate/*.test.mjs public/agentic/site-actions.test.mjs",
+    "runtime:fetch": "node scripts/fetch-runtime.mjs",
+    "serve:public": "node scripts/serve-public.mjs --root public --port 8080"
   },
   "engines": {
     "node": ">=22"

@@ -1,0 +1,38 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  agentic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Gate and sample journal tests
+        run: npm test
+
+      - name: Fetch the pinned runtime
+        run: node scripts/fetch-runtime.mjs --keep /tmp/agentic-web
+
+      - name: Check both networks
+        run: |
+          node scripts/expect-warnings.mjs -- node /tmp/agentic-web/skills/agentify-website/scripts/build_network.mjs public/agentic/amaphupho.hocon --manifest public/agentic/agent-manifest.json --runtime public/agentic/runtime --check
+          node scripts/expect-warnings.mjs -- node /tmp/agentic-web/skills/agentify-website/scripts/build_network.mjs agentic-peers/dream-symbol-lexicon/dream_symbol_lexicon.hocon --manifest agentic-peers/dream-symbol-lexicon/agent-manifest.json --runtime agentic-peers/dream-symbol-lexicon/runtime --check
+
+      - name: Serve both sites and check partners
+        run: |
+          node scripts/serve-public.mjs --root public --port 8080 &
+          node /tmp/agentic-web/skills/agentify-website/scripts/serve_site.mjs agentic-peers/dream-symbol-lexicon --port 8081 --open-as localhost &
+          for _ in $(seq 1 50); do
+            curl -fsS -o /dev/null http://127.0.0.1:8080/agentic/agent-manifest.json \
+              && curl -fsS -o /dev/null http://127.0.0.1:8081/agent-manifest.json \
+              && break
+            sleep 0.2
+          done
+          node scripts/expect-warnings.mjs -- node /tmp/agentic-web/skills/agentify-website/scripts/check_partner.mjs http://127.0.0.1:8080/agentic/amaphupho --origin http://localhost:8081
+          node scripts/expect-warnings.mjs -- node /tmp/agentic-web/skills/agentify-website/scripts/check_partner.mjs http://localhost:8081/dream_symbol_lexicon --origin http://127.0.0.1:8080

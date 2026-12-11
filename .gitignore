@@ -1,2 +1,5 @@
 .netlify/
 node_modules/
+.cache/
+public/agentic/runtime/
+agentic-peers/dream-symbol-lexicon/runtime/

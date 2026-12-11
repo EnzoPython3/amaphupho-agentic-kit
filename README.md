@@ -10,7 +10,7 @@ The browser runtime is published upstream, under Apache-2.0, at [cognizant-ai-la
 
 **Agent file.** `public/agentic/amaphupho.hocon` is the source for the assistant network. `amaphupho.network.json` is the published JSON, with the substitutions already filled in. `agent-manifest.json` names the network, the bridge, and the one peer origin the assistant may call. `public/agentic/.well-known/nsdeploy.json` and `public/agentic/.well-known/nsdeploy-agent.json` are the discovery files beside that network. `public/.well-known/nsdeploy.json` is the site-root discovery file. It points at `/agentic/amaphupho`.
 
-**Bridge.** `public/agentic/bridge/` is the page another agent site loads in a hidden frame before it runs this network. `bridge-actions.js` registers no actions, so a caller does not receive journal reads or saves. Those stay on the Amaphupho page, for the signed-in visitor. The manifest names `./site-actions.js` for those page-local actions. That module is part of the Amaphupho app and is not in this kit.
+**Bridge.** `public/agentic/bridge/` is the page another agent site loads in a hidden frame before it runs this network. `bridge-actions.js` registers no actions, so a caller does not receive the sample journal. `public/agentic/site-actions.js` is the page-local module the manifest names. It holds two example notes in the browser. A save does not keep anything.
 
 **Dictionary peer.** `agentic-peers/dream-symbol-lexicon/` is a second site. The assistant may call it only after the visitor agrees on a consent card. The card shows the first 140 characters of the request, so the request should be symbol names, separated by commas. The peer cannot see the chat or the journal. The data file in that folder is example data. It is labelled as such. It is not a glossary.
 
@@ -18,12 +18,30 @@ The browser runtime is published upstream, under Apache-2.0, at [cognizant-ai-la
 
 ## Runtime
 
-Copy `skills/agentify-website/runtime/` from the starter kit to both of these folders:
+The runtime is not committed. Fetch one pinned commit of the starter kit and copy it, unchanged, into both folders:
+
+```shell
+node scripts/fetch-runtime.mjs
+```
+
+The pin is `845c2806f84c86d7d653c50ed577fda670ce138f` in `scripts/fetch-runtime.mjs`. The script writes:
 
 - `public/agentic/runtime/`
 - `agentic-peers/dream-symbol-lexicon/runtime/`
 
-The bridge page loads `../runtime/action-bridge.js` from that copy. This repo does not include the runtime.
+Both folders are gitignored. Do not edit the copied files. The bridge page loads `../runtime/action-bridge.js` from that copy. A Netlify build of this repo runs the same script, because the publish folder is `public/`.
+
+## Hosting the app side
+
+`netlify.toml` publishes `public/`. Discovery JSON is also stored without the leading dot, and `/.well-known/*` and `/agentic/.well-known/*` rewrite to those copies with a JSON content type. Files under `/agentic/` send `Access-Control-Allow-Origin: *` and `Cross-Origin-Resource-Policy: cross-origin`. Other paths send `X-Frame-Options: DENY`. The bridge does not. Netlify keeps a header from `/*` on a more specific path, so `netlify/edge-functions/bridge-framing.js` removes `X-Frame-Options` on `/agentic/bridge/*`.
+
+To serve the same headers on this machine:
+
+```shell
+npm run serve:public
+```
+
+That listens on `http://127.0.0.1:8080/`. The assistant page is `http://127.0.0.1:8080/agentic/`.
 
 ## Check the networks with the starter kit
 
@@ -45,21 +63,21 @@ node skills/agentify-website/scripts/build_network.mjs "$KIT/agentic-peers/dream
 
 On the app agent, `--check` prints two warnings and still exits 0. The partner rules are plain language for this assistant, so they differ from the starter kit's sample network. The dictionary peer has no such warning.
 
-To see the files the way another site would, copy the runtime in first, then serve each folder and run `check_partner`:
+To see the files the way another site would, fetch the runtime first. Serve `public/` with this repo's server, and serve the dictionary peer with the starter kit:
 
 ```shell
-node skills/agentify-website/scripts/serve_site.mjs "$KIT/public/agentic" --port 8080 --open-as 127.0.0.1
-node skills/agentify-website/scripts/serve_site.mjs "$KIT/agentic-peers/dream-symbol-lexicon" --port 8081 --open-as localhost
+node scripts/serve-public.mjs --root public --port 8080
+node "$KIT/skills/agentify-website/scripts/serve_site.mjs" "$PWD/agentic-peers/dream-symbol-lexicon" --port 8081 --open-as localhost
 ```
 
-In a third terminal:
+In a third terminal, from the starter kit:
 
 ```shell
-node skills/agentify-website/scripts/check_partner.mjs http://127.0.0.1:8080/amaphupho --origin http://localhost:8081
+node skills/agentify-website/scripts/check_partner.mjs http://127.0.0.1:8080/agentic/amaphupho --origin http://localhost:8081
 node skills/agentify-website/scripts/check_partner.mjs http://localhost:8081/dream_symbol_lexicon --origin http://127.0.0.1:8080
 ```
 
-Leave out `--origin` to check a site as any other site would see it.
+Leave out `--origin` to check a site as any other site would see it. `build_network --check` may print two warnings about the app agent's partner rules. Those two are expected. Any other warning is a fault. GitHub Actions runs the tests, the fetch, both checks, and both partner checks.
 
 ## Example dictionary data
 
