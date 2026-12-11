@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "dream_symbol_lexicon",
+  "front_man": "dictionary_reader",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

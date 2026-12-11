@@ -1,0 +1,79 @@
+{
+  "brand": "Amaphupho Assistant",
+  "networks": [
+    {
+      "name": "amaphupho",
+      "front_man": "amaphupho_assistant",
+      "hocon": "./amaphupho.network.json",
+      "description": "List your private dream journal, save a note, count symbols that come back, and ask the dream symbol dictionary for a symbol reading. Replies follow the site language: English, isiZulu or Sesotho.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "snake, water",
+        "What have I written in my journal?",
+        "Save a note that I dreamed of a river beside the house.",
+        "Spend a credit and write a full interpretation of my dream."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "browser://mock",
+    "mock": true,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://amaphupho-lexicon-test.netlify.app"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the dream symbol dictionary origin in allowed_peers, after the visitor agrees, plus page-local actions."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "amaphupho",
+    "front_man": "amaphupho_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#3A4C38"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "amaphupho",
+        "front_man": "amaphupho_assistant",
+        "aliases": [
+          "amaphupho",
+          "amaphupho_assistant"
+        ],
+        "url": "amaphupho"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "list_journal_entries",
+      "save_journal_note",
+      "dream_patterns"
+    ]
+  }
+}

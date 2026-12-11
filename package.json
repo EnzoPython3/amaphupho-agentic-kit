@@ -1,0 +1,13 @@
+{
+  "name": "amaphupho-agentic-kit",
+  "version": "0.1.0",
+  "description": "Open agentic web pieces for Amaphupho's entry in the Open Agentic Web Challenge.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test agentic/symbol-names-gate/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

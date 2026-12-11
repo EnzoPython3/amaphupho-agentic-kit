@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "dream_symbol_lexicon"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}
