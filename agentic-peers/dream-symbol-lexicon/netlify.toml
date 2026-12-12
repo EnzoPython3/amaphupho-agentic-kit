@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Deploy this folder as its own Netlify site (a second origin).
+# Base directory: agentic-peers/dream-symbol-lexicon
+# Publish directory: . (the site root)
+[build]
+  publish = "."
+  command = "echo static lexicon peer"
+  # Exit 0 skips the build. Skip when this folder did not change.
+  # A missing ref fails the command, and Netlify then builds.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# The network URL is /dream_symbol_lexicon. Opening it in a browser should show
+# this site, not a 404. check_partner reads the manifest from the folder above
+# that name, so it does not follow this rewrite.
+[[redirects]]
+  from = "/dream_symbol_lexicon"
+  to = "/"
+  status = 200
+
+[[redirects]]
+  from = "/dream_symbol_lexicon/"
+  to = "/"
+  status = 200
+
+# Callers fetch the public agent files from another origin, and load
+# bridge/action-bridge.html in a hidden frame. Do not send X-Frame-Options.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.otari.ai https://eu.api.otari.ai https://openrouter.ai; frame-ancestors *; base-uri 'self'"
+
+[[headers]]
+  for = "/runtime/sandbox-worker.js"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"

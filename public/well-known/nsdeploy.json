@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "amaphupho",
+      "front_man": "amaphupho_assistant",
+      "aliases": [
+        "amaphupho",
+        "amaphupho_assistant"
+      ],
+      "url": "/agentic/amaphupho"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

@@ -1,0 +1,18 @@
+amaphupho-agentic-kit
+
+Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+Third-party notice
+------------------
+
+This kit is built to run with the Open Agentic Web starter kit:
+
+  https://github.com/cognizant-ai-labs/agentic-web
+
+The starter kit is licensed under the Apache License, Version 2.0.
+Its browser runtime is not included here. Copy it from
+skills/agentify-website/runtime/ in that repository.
+
+The file bridge/action-bridge.html is that kit's bridge template.
+skills/agentify-website/scripts/build_network.mjs writes it beside
+the network.

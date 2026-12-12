@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: Apache-2.0
+# App-side static site. The publish folder is public/.
+# The dictionary peer has its own netlify.toml and is a second site.
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  publish = "public"
+  command = "node scripts/fetch-runtime.mjs"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Netlify does not serve a dot directory reliably. The same JSON is also
+# published without the dot, and these rewrites return those bytes.
+[[redirects]]
+  from = "/.well-known/*"
+  to = "/well-known/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/agentic/.well-known/*"
+  to = "/agentic/well-known/:splat"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://amaphupho-lexicon-test.netlify.app https://api.otari.ai https://eu.api.otari.ai https://otari.ai https://openrouter.ai; frame-src 'self' https://amaphupho-lexicon-test.netlify.app; base-uri 'self'; frame-ancestors 'none'"
+
+[[headers]]
+  for = "/.well-known/*"
+  [headers.values]
+    Content-Type = "application/json; charset=utf-8"
+
+[[headers]]
+  for = "/well-known/*"
+  [headers.values]
+    Content-Type = "application/json; charset=utf-8"
+
+[[headers]]
+  for = "/agentic/.well-known/*"
+  [headers.values]
+    Content-Type = "application/json; charset=utf-8"
+
+[[headers]]
+  for = "/agentic/well-known/*"
+  [headers.values]
+    Content-Type = "application/json; charset=utf-8"
+
+# A * in a Netlify header path does not cross a slash, so each depth is listed.
+# cross-origin is only under /agentic/, so another site can read the network files.
+[[headers]]
+  for = "/agentic/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+    Cross-Origin-Resource-Policy = "cross-origin"
+
+[[headers]]
+  for = "/agentic/*/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+    Cross-Origin-Resource-Policy = "cross-origin"
+
+[[headers]]
+  for = "/agentic/*/*/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+    Cross-Origin-Resource-Policy = "cross-origin"
+
+[[headers]]
+  for = "/agentic/runtime/sandbox-worker.js"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"
+
+# The action bridge is the only path another site may frame. A later header
+# rule does not remove X-Frame-Options from /*, so netlify/edge-functions/bridge-framing.js
+# drops that header on this path and sets frame-ancestors *.
+[[headers]]
+  for = "/agentic/bridge/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; frame-ancestors *"
