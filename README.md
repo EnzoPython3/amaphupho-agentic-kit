@@ -4,6 +4,8 @@ Open agentic web pieces from Amaphupho's entry in Cognizant's [Open Agentic Web 
 
 This repo holds the shareable agent files: the app agent, the browser bridge, an example dream-symbol dictionary peer, and a small privacy check that allows symbol names only, after the visitor agrees. The Amaphupho app is a separate commercial product. This repo does not contain that app, its accounts, its journal, or its glossary.
 
+[Amaphupho](https://www.amaphupho.co.za) is a South African dream journal with AI-assisted dream reflection and a sourced dream-symbol glossary. It was built by [Enzo Snyman](https://enzosnyman.com).
+
 The browser runtime is published upstream, under Apache-2.0, at [cognizant-ai-labs/agentic-web](https://github.com/cognizant-ai-labs/agentic-web).
 
 ## How the pieces fit
