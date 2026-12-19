@@ -51,7 +51,7 @@ The pin is `845c2806f84c86d7d653c50ed577fda670ce138f` in `scripts/fetch-runtime.
 
 That folder has its own `netlify.toml` and bridge edge function.
 
-**Peer origin.** The app currently allows `https://amaphupho-lexicon-test.netlify.app`. After the peer has its own URL, put that origin in `peer-origin.json` and run:
+**Peer origin.** The app currently allows `https://amaphupho-dictionary-kit.netlify.app`. If the peer URL changes, put that origin in `peer-origin.json` and run:
 
 ```shell
 node scripts/set-peer-origin.mjs https://your-peer-site.netlify.app

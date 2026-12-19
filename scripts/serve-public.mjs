@@ -20,7 +20,7 @@ const TYPES = {
   ".hocon": "text/plain; charset=utf-8",
 };
 
-const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://amaphupho-lexicon-test.netlify.app https://api.otari.ai https://eu.api.otari.ai https://otari.ai https://openrouter.ai; frame-src 'self' https://amaphupho-lexicon-test.netlify.app; base-uri 'self'; frame-ancestors 'none'";
+const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://amaphupho-dictionary-kit.netlify.app https://api.otari.ai https://eu.api.otari.ai https://otari.ai https://openrouter.ai; frame-src 'self' https://amaphupho-dictionary-kit.netlify.app; base-uri 'self'; frame-ancestors 'none'";
 const BRIDGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; frame-ancestors *";
 const WORKER_CSP = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'";
 
@@ -62,7 +62,7 @@ function headersFor(urlPath, filePath) {
     headers["Access-Control-Allow-Origin"] = "*";
     headers["Cross-Origin-Resource-Policy"] = "cross-origin";
   }
-  if (urlPath === "/agentic" || urlPath.startsWith("/agentic/")) {
+  if (urlPath === "/" || urlPath === "/index.html" || urlPath === "/agentic" || urlPath.startsWith("/agentic/")) {
     headers["Access-Control-Allow-Origin"] = "*";
     headers["Cross-Origin-Resource-Policy"] = "cross-origin";
   }
