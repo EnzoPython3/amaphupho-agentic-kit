@@ -1,17 +1,17 @@
 {
-  "brand": "Amaphupho dream symbol dictionary",
+  "brand": "amaphupho dream symbol dictionary",
   "networks": [
     {
       "name": "dream_symbol_lexicon",
       "front_man": "dictionary_reader",
       "hocon": "./dream_symbol_lexicon.network.json",
-      "description": "Example readings for a short list of stand-in symbol ids. A name is included only when that example entry has one.",
+      "description": "Short readings for snakes, water, ancestors, cattle, house and river. A language name is included only when the public amaphupho page lists one.",
       "tags": [
         "agentified-website"
       ],
       "sample_queries": [
-        "example-symbol, example-second",
-        "What does example-symbol mean?",
+        "snakes, water",
+        "What does river mean?",
         "Interpret this whole dream."
       ]
     }

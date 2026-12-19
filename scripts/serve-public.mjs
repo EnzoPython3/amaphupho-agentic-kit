@@ -14,6 +14,7 @@ const TYPES = {
   ".json": "application/json; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
   ".png": "image/png",
   ".txt": "text/plain; charset=utf-8",
   ".hocon": "text/plain; charset=utf-8",
@@ -58,6 +59,8 @@ function headersFor(urlPath, filePath) {
     || urlPath.startsWith("/agentic/well-known/")
   ) {
     headers["Content-Type"] = "application/json; charset=utf-8";
+    headers["Access-Control-Allow-Origin"] = "*";
+    headers["Cross-Origin-Resource-Policy"] = "cross-origin";
   }
   if (urlPath === "/agentic" || urlPath.startsWith("/agentic/")) {
     headers["Access-Control-Allow-Origin"] = "*";
@@ -106,9 +109,14 @@ export function startServer(root, port) {
     const urlPath = new URL(request.url || "/", "http://127.0.0.1").pathname;
     const file = await fileFor(root, urlPath);
     if (!file) {
-      const headers = headersFor(urlPath, ".txt");
+      const fallback = await fileFor(root, "/404.html");
+      const headers = headersFor(urlPath, fallback || ".txt");
       response.writeHead(404, headers);
-      response.end(request.method === "HEAD" ? "" : "Not found");
+      if (request.method === "HEAD") {
+        response.end("");
+        return;
+      }
+      response.end(fallback ? await readFile(fallback) : "Not found");
       return;
     }
     const body = await readFile(file);

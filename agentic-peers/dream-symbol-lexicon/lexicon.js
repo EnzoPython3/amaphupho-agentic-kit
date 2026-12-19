@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// Looks up example entries. The entries are in example-lexicon.js.
-// This file does not contain a glossary.
+// Looks up grounded dictionary entries. The entries are in lexicon-data.js.
 import { parseSymbolRequest } from "./symbol-gate.js";
-import { EXAMPLE_LEXICON } from "./example-lexicon.js";
+import { LEXICON } from "./lexicon-data.js";
 
-export const ATTRIBUTION = "Amaphupho dream symbol dictionary";
+export const ATTRIBUTION = "amaphupho dream symbol dictionary";
 
 /**
  * The page this reply should be credited to. In the browser that is this origin.
@@ -19,9 +18,9 @@ export function attributionUrl() {
 }
 
 /**
- * Look up symbol ids in the example file. The raw text is never copied into the result.
+ * Look up symbol ids in the dictionary. The raw text is never copied into the result.
  *
- * :param raw: A comma-separated list of symbol ids.
+ * :param raw: A comma-separated list of symbol names.
  * :return: A reading with attribution, or {ok: false, reason}.
  */
 export function lookupSymbols(raw) {
@@ -34,9 +33,8 @@ export function lookupSymbols(raw) {
     attribution: ATTRIBUTION,
     attributionUrl: attributionUrl(),
     inDictionary: true,
-    example: true,
     readings: parsed.symbols.map((id) => {
-      const row = EXAMPLE_LEXICON[id];
+      const row = LEXICON[id];
       return {
         symbol: id,
         ...(row.names ? { names: row.names } : {}),
@@ -52,17 +50,23 @@ function renderList() {
   const list = document.querySelector("#lexicon-list");
   if (!list) return;
   list.replaceChildren();
-  for (const id of Object.keys(EXAMPLE_LEXICON)) {
-    const row = EXAMPLE_LEXICON[id];
+  for (const id of Object.keys(LEXICON)) {
+    const row = LEXICON[id];
     const item = document.createElement("li");
-    const name = document.createElement("strong");
+    item.className = "symbol-card";
+    const name = document.createElement("h2");
     name.textContent = id;
-    const related = row.related.length ? ` Related ids in this example: ${row.related.join(", ")}.` : "";
-    const labels = row.names
-      ? `${Object.entries(row.names).map(([label, word]) => `${label} ${word}.`).join(" ")} `
+    const labels = document.createElement("p");
+    labels.className = "muted";
+    labels.textContent = row.names
+      ? Object.entries(row.names).map(([label, word]) => `${label}: ${word}`).join(" · ")
       : "";
-    const checked = row.curatedReading ? ` ${row.curatedReading}` : " A longer checked reading is not written yet.";
-    item.append(name, ` : ${labels}${row.reading}${related}${checked}`);
+    const reading = document.createElement("p");
+    reading.textContent = row.reading;
+    const related = document.createElement("p");
+    related.className = "muted";
+    related.textContent = row.related.length ? `Related: ${row.related.join(", ")}` : "";
+    item.append(name, labels, reading, related);
     list.append(item);
   }
 }

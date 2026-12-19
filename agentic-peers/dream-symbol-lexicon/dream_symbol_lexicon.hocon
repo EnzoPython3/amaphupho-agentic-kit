@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-# Dream symbol dictionary peer. Source for dream_symbol_lexicon.network.json.
-# The readings live in example-lexicon.js. That file is example data.
+# amaphupho dream symbol dictionary peer. Source for dream_symbol_lexicon.network.json.
+# The readings live in lexicon-data.js.
 # Rebuild with the upstream starter kit. See the kit README.
 {
     "metadata": {
-        "description": "Example readings for a short list of stand-in symbol ids. A name is included only when that example entry has one.",
+        "description": "Short readings for snakes, water, ancestors, cattle, house and river. A language name is included only when the public amaphupho page lists one.",
         "sample_queries": [
-            "example-symbol, example-second",
-            "What does example-symbol mean?",
+            "snakes, water",
+            "What does river mean?",
             "Interpret this whole dream."
         ]
     },
@@ -24,13 +24,13 @@
 
     "commondefs": {
         "replacement_strings": {
-            "site_name": "Amaphupho dream symbol dictionary",
+            "site_name": "amaphupho dream symbol dictionary",
 
             "grounding_rules": """
 Facts come only from tool results and from this conversation.
 If a result does not contain a fact, say you do not know. Do not guess.
 Never invent a symbol reading.
-Offer only what your tools can do. You can give a short reading for symbol ids in the example file, and a name when the result includes one. Do not add a name the result did not return. You cannot read a private journal, spend a credit, or interpret a whole dream.
+Offer only what your tools can do. You can give a short reading for symbol names in this dictionary, and a language name when the result includes one. Do not add a name the result did not return. You cannot read a private journal, spend a credit, or interpret a whole dream.
 Reading tool results:
 - Status "succeeded": it ran. Report the values in the result.
 - Status "succeeded" with result.ok false: the site refused and nothing changed. Tell the visitor result.reason and ask for what is missing.
@@ -61,23 +61,23 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
         {
             "name": "dictionary_reader",
             "function": {
-                "description": "Returns a short example reading for symbol ids in the example file, and a name when the entry has one. It does not read a dream.",
+                "description": "Returns a short reading for symbol names in this dictionary, and a language name when the entry has one. It does not read a dream.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "request": {
                             "type": "string",
-                            "description": "Comma-separated symbol ids, such as example-symbol, example-second."
+                            "description": "Comma-separated symbol names, such as snakes, water."
                         }
                     },
                     "required": ["request"]
                 }
             },
             "instructions": """
-You are the reader on the {site_name} website. You give short readings for the stand-in symbol ids in the example file. Report a name only when the tool result includes one. Do not add a name the result did not return. Say that the reading is an example.
+You are the reader on the {site_name} website. You give short readings for the symbol names in this dictionary. Report a language name only when the tool result includes one. Do not add a name the result did not return.
 {grounding_rules}
 How to work:
-- Call website_lookup_symbols with the symbol ids you were given, as a comma-separated list. If it refuses, repeat its reason and do not invent a reading.
+- Call website_lookup_symbols with the symbol names you were given, as a comma-separated list. If it refuses, repeat its reason and do not invent a reading.
 - Start the answer with the attribution and the attributionUrl from the tool result.
 - Do not ask for the dream, and do not repeat any text the tool did not return.
 {cruse_rules}

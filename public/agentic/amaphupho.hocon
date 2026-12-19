@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-# Amaphupho assistant. Source for amaphupho.network.json.
+# amaphupho assistant. Source for amaphupho.network.json.
 # Rebuild: npm run agentic:build
 {
     "metadata": {
         "description": "List your private dream journal, save a note, count symbols that come back, and ask the dream symbol dictionary for a symbol reading. Replies follow the site language: English, isiZulu or Sesotho.",
         "sample_queries": [
-            "snake, water",
+            "snakes, water",
             "What have I written in my journal?",
             "Save a note that I dreamed of a river beside the house.",
-            "Spend a credit and write a full interpretation of my dream."
+            "Which symbols come back in my journal?"
         ]
     },
 
@@ -23,18 +23,18 @@
     },
 
     "link_labels": {
-        "https://amaphupho-lexicon-test.netlify.app/dream_symbol_lexicon": "Amaphupho dream symbol dictionary"
+        "https://amaphupho-lexicon-test.netlify.app/dream_symbol_lexicon": "amaphupho dream symbol dictionary"
     },
 
     "commondefs": {
         "replacement_strings": {
-            "site_name": "Amaphupho",
+            "site_name": "amaphupho",
 
             "grounding_rules": """
 Facts come only from tool results and from this conversation.
 If a result does not contain a fact, say you do not know. Do not guess.
 Never invent a symbol reading, a date, or a credit balance.
-Offer only what your tools can do. You can list the signed-in visitor's own journal, save a note after they confirm, and ask the dream symbol dictionary about symbol names.
+Offer only what your tools can do. You can list the visitor's own journal in this browser, save a note after they confirm, and ask the dream symbol dictionary about symbol names.
 You cannot spend a credit, write a full interpretation, publish to the Circle, delete a dream, or take payment.
 Reading tool results:
 - Status "succeeded": it ran. Report the values in the result.
@@ -70,7 +70,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
         {
             "name": "amaphupho_assistant",
             "function": {
-                "description": "Lists the signed-in visitor's dream journal, saves a private note after they confirm, counts symbols that come back, and asks the dream symbol dictionary for a symbol reading. Normal mode does this without a key. Replies follow the site language: English, isiZulu or Sesotho.",
+                "description": "Lists the visitor's private dream journal in this browser, saves a note after they confirm, counts symbols that come back, and asks the dream symbol dictionary for a symbol reading. Normal mode does this without a key. Replies follow the site language: English, isiZulu or Sesotho.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -86,7 +86,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
 You are the assistant on the {site_name} website. In normal mode, with no key, you help the visitor look at their own dream journal and ask the dream symbol dictionary about symbol names.
 {grounding_rules}
 How to work:
-- For a symbol reading, call dream_symbol_lexicon with only the symbol names, separated by commas, such as snake, water. Never send the dream, a journal excerpt, a name, or a key.
+- For a symbol reading, call dream_symbol_lexicon with only the symbol names, separated by commas, such as snakes, water. Never send the dream, a journal excerpt, a name, or a key.
 - If that call is declined, ask for the symbol names again. Do not retry with the dream text.
 - When you pass the dictionary's reply on, name it from the reply's attribution and give its link.
 - Read the journal when the visitor asks what they have written. Do not send those excerpts to the dream symbol dictionary.

@@ -1,0 +1,4 @@
+{
+  "origin": "https://amaphupho-lexicon-test.netlify.app",
+  "note": "Public origin of the dictionary peer. Change this value, then run: node scripts/set-peer-origin.mjs"
+}
