@@ -4,37 +4,46 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="robots" content="noindex">
-    <title>Amaphupho dream symbol dictionary</title>
+    <title>amaphupho dream symbol dictionary</title>
+    <meta name="description" content="A standalone amaphupho dictionary peer. It answers with sourced readings for symbol names only. It does not take a dream, a journal, or a key.">
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="agent-manifest" href="./agent-manifest.json">
     <link rel="stylesheet" href="./assistant.css">
-    <style>
-      body { margin: 0; background: #f7eeea; color: #122125; font: 18px/1.5 system-ui, sans-serif; }
-      main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
-      h1 { font-size: 2rem; line-height: 1.2; }
-      p, li { max-width: 40rem; }
-      a { color: #3a4c38; }
-    </style>
+    <link rel="stylesheet" href="./site.css">
   </head>
   <body>
-    <main>
-      <h1>Amaphupho dream symbol dictionary</h1>
-      <p>This is an example dictionary peer. The three entries below are made-up stand-ins in <code>example-lexicon.js</code>. They are not readings from a glossary. This page does not take a dream, a journal, or a key. The Amaphupho app is a separate product and is not in this kit.</p>
-      <section>
-        <h2>Check names before you send</h2>
-        <p>Copy this check into your own page. It allows symbol names only. In this kit the file is <code>agentic/symbol-names-gate/symbol-names-gate.js</code>. The snippet below is what you paste beside your own page.</p>
-        <pre><code>import { checkSymbolNames } from "./symbol-names-gate.js";
+    <div class="wrap">
+      <header class="site-header">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">a</span>
+          <span class="brand-name">amaphupho</span>
+        </a>
+        <p class="muted">dream symbol dictionary · separate origin</p>
+      </header>
 
-const names = checkSymbolNames("one, two", { allowed: ["one", "two"] });
-if (!names.ok) {
-  // Do not send the text.
-}</code></pre>
+      <section class="hero">
+        <div>
+          <p class="kicker">dictionary peer</p>
+          <h1>Readings for names, never for a dream.</h1>
+          <p class="lede">This site is the amaphupho dream symbol dictionary. Another agent may ask it only after the visitor agrees. It accepts a short list of symbol names and returns a sourced reading. It does not take a journal, a key, or the raw dream.</p>
+        </div>
+        <aside class="hero-card">
+          <h2>What this peer will answer</h2>
+          <p>Send names such as <strong>snakes, water</strong>. Six verified entries are here: snakes, water, ancestors, cattle, house and river. A language name appears only when the public amaphupho page lists it.</p>
+        </aside>
       </section>
-      <ul id="lexicon-list"></ul>
-      <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-        <h2 id="assistant-heading">Ask the dictionary</h2>
-        <p>Type example ids separated by commas, such as example-symbol, example-second.</p>
-        <p class="assistant-note">With no key, this page answers in your browser once the runtime is copied in from the starter kit. If you add a key, your messages go to the provider you choose.</p>
-        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. The list above still works. Copy the starter kit runtime into the runtime folder beside this page.</p>
+
+      <section class="panel">
+        <p class="kicker">verified symbols</p>
+        <h2>Six grounded entries</h2>
+        <ul id="lexicon-list" class="symbol-grid"></ul>
+      </section>
+
+      <section id="assistant" class="panel assistant" aria-labelledby="assistant-heading">
+        <p class="kicker">assistant</p>
+        <h2 id="assistant-heading">Ask the dictionary in Normal mode</h2>
+        <p class="muted">Normal mode works with no key. Optional: open AI model settings to connect Otari or another provider.</p>
+        <p id="assistant-status" role="status">Connecting the assistant…</p>
         <div id="agent-app">
           <div data-ns-slot="header"></div>
           <div class="assistant-panels">
@@ -44,7 +53,11 @@ if (!names.ok) {
           <div data-ns-slot="settings"></div>
         </div>
       </section>
-    </main>
+
+      <footer class="site-footer">
+        <p>Readings follow the public pages at <a href="https://www.amaphupho.co.za/glossary">amaphupho.co.za</a>. They are for reflection, not prediction.</p>
+      </footer>
+    </div>
     <script type="module" src="./lexicon.js"></script>
     <script type="module" src="./site.js"></script>
   </body>

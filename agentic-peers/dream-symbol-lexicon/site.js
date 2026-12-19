@@ -1,9 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// Boots the lexicon assistant on this page. Other sites do not load this file;
-// they load bridge/action-bridge.html.
-// The runtime folder is not in this kit. Copy it from
-// https://github.com/cognizant-ai-labs/agentic-web
-// at skills/agentify-website/runtime/ into ./runtime/ before this page can connect.
+// Boots the lexicon assistant on this page. Other sites load bridge/action-bridge.html.
+
+function polishAssistantChrome() {
+  const root = document.querySelector("#agent-app");
+  if (!root) return;
+  const badge = root.querySelector(".ns-llmbadge.mock");
+  if (badge && badge.textContent !== "Normal mode") {
+    badge.textContent = "Normal mode";
+    badge.title = "Works without a key. Open AI model settings to connect Otari or another provider.";
+    badge.classList.add("normal");
+  }
+  const first = root.querySelector(".ns-msg.bot");
+  if (first && /web of agents in action/i.test(first.textContent || "")) {
+    first.textContent = "Normal mode is ready. Ask with symbol names such as snakes, water. Do not paste a dream.";
+  }
+}
 
 export async function start() {
   const status = document.querySelector("#assistant-status");
@@ -14,7 +25,13 @@ export async function start() {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     });
-    if (status) status.textContent = "Assistant connected to this page.";
+    polishAssistantChrome();
+    const root = document.querySelector("#agent-app");
+    if (root) {
+      const observer = new MutationObserver(() => polishAssistantChrome());
+      observer.observe(root, { childList: true, subtree: true, characterData: true });
+    }
+    if (status) status.textContent = "Assistant connected in Normal mode. This peer answers names only.";
   } catch (error) {
     if (status) status.textContent = "The assistant could not load. The symbol list above still works.";
     console.error("Assistant startup failed", error);

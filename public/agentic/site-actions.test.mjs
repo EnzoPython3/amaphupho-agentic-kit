@@ -3,7 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerActions } from "./site-actions.js";
+import {
+  dreamPatterns,
+  extractSymbols,
+  listJournal,
+  registerActions,
+  resetJournalForTests,
+  saveJournalNote,
+} from "./site-actions.js";
 
 function registry() {
   const actions = [];
@@ -15,13 +22,14 @@ function registry() {
   };
 }
 
-test("the sample journal lists examples and does not save", () => {
+test("the private journal lists starter notes, saves, and counts patterns", () => {
   const sourcePath = path.join(path.dirname(new URL(import.meta.url).pathname), "site-actions.js");
   const source = fs.readFileSync(sourcePath, "utf8");
   assert.match(source, /SPDX-License-Identifier: Apache-2\.0/);
   assert.equal(source.includes("supabase"), false);
   assert.doesNotMatch(source, /from ['"]/);
 
+  resetJournalForTests();
   const registered = registry();
   registerActions(registered);
   const byName = Object.fromEntries(registered.actions.map((action) => [action.name, action]));
@@ -29,23 +37,25 @@ test("the sample journal lists examples and does not save", () => {
 
   const before = byName.list_journal_entries.execute({});
   assert.equal(before.ok, true);
-  assert.equal(before.saved, false);
-  assert.equal(before.entries.length, 2);
+  assert.equal(before.saved, true);
+  assert.equal(before.entries.length, 3);
 
-  const saved = byName.save_journal_note.execute({ dreamText: "Please keep this sentence.", title: "Keep" });
-  assert.equal(saved.ok, false);
-  assert.equal(saved.saved, false);
-  assert.equal(JSON.stringify(saved).includes("Please keep"), false);
+  const saved = byName.save_journal_note.execute({
+    dreamText: "I dreamed of a river beside the house.",
+    title: "River house",
+  });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.saved, true);
+  assert.deepEqual(saved.entry.symbols, ["river", "house"]);
 
-  const after = byName.list_journal_entries.execute({});
-  assert.equal(after.entries.length, before.entries.length);
+  const after = listJournal({});
+  assert.equal(after.entries.length, before.entries.length + 1);
+  assert.equal(after.entries[0].title, "River house");
 
-  const patterns = byName.dream_patterns.execute();
+  const patterns = dreamPatterns();
   assert.equal(patterns.ok, true);
-  assert.equal(JSON.stringify(patterns).includes("not saved"), false);
-  assert.equal(JSON.stringify(patterns).includes("stand-in"), false);
-  assert.deepEqual(
-    patterns.patterns.map((row) => row.name),
-    ["example", "sample"],
-  );
+  const names = patterns.patterns.map((row) => row.name);
+  assert.equal(names.includes("river"), true);
+  assert.equal(names.includes("house"), true);
+  assert.deepEqual(extractSymbols("snakes and water"), ["snakes", "water"]);
 });

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>amaphupho — private dream reflection</title>
+    <meta name="description" content="amaphupho is a privacy-first South African dream reflection and journaling assistant. Your journal stays in this browser. Only symbol names leave, after you agree.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="agent-manifest" href="/agentic/agent-manifest.json">
+    <link rel="stylesheet" href="/site.css">
+  </head>
+  <body>
+    <a class="skip" href="#journal">Skip to the journal</a>
+    <div class="wrap">
+      <header class="site-header">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">a</span>
+          <span class="brand-name">amaphupho</span>
+        </a>
+        <nav class="nav" aria-label="Site">
+          <a href="#privacy">Privacy model</a>
+          <a href="#journal">Journal</a>
+          <a href="#assistant">Assistant</a>
+          <a href="/agentic/">Assistant page</a>
+        </nav>
+      </header>
+
+      <section class="hero">
+        <div>
+          <p class="kicker">south african dream reflection</p>
+          <h1>Tell a dream. Keep it here. Ask only with names.</h1>
+          <p class="lede">amaphupho is a warm, privacy-first dream journal and reflection assistant. Your notes stay in this browser. When you want a sourced reading, you agree first, and only symbol names go to the separate dictionary peer.</p>
+          <div class="hero-actions">
+            <a class="btn" href="#journal">Open the journal</a>
+            <a class="btn secondary" href="#assistant">Ask the assistant</a>
+          </div>
+        </div>
+        <aside class="hero-card">
+          <h2>How a visit works</h2>
+          <ol class="steps">
+            <li>Write a dream note. It is saved in this browser after you confirm.</li>
+            <li>Ask the assistant to list notes or count symbols that return.</li>
+            <li>If you want a reading, a consent card appears before any other site is called.</li>
+            <li>The dictionary receives names such as <em>snakes, water</em> — never the dream itself.</li>
+          </ol>
+        </aside>
+      </section>
+
+      <section id="privacy" aria-labelledby="privacy-heading">
+        <p class="kicker">agentic privacy</p>
+        <h2 id="privacy-heading">Three boundaries, kept in the open</h2>
+        <div class="grid-3">
+          <article class="privacy-card">
+            <h3>The journal stays here</h3>
+            <p>Notes live in this browser’s storage. There is no account, and this kit does not send the journal to a server.</p>
+          </article>
+          <article class="privacy-card">
+            <h3>You agree before a peer call</h3>
+            <p>The assistant may contact the dream symbol dictionary only after a consent card. The card shows the start of the request.</p>
+          </article>
+          <article class="privacy-card">
+            <h3>Only symbol names travel</h3>
+            <p>A careful request is a short list such as snakes, water, river. The raw dream, a name, or a key is never the request.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" id="journal" aria-labelledby="journal-heading">
+        <p class="kicker">private journal</p>
+        <h2 id="journal-heading">Notes kept in this browser</h2>
+        <p class="muted">Starter notes are here so you can try listing and pattern counts. Save a new note and reload: it stays.</p>
+        <div class="journal-layout">
+          <form class="journal-card" id="journal-form">
+            <h3>Save a dream note</h3>
+            <label for="note-title">Title</label>
+            <input id="note-title" name="title" maxlength="80" placeholder="River beside the house">
+            <label for="note-text">What you remember</label>
+            <textarea id="note-text" name="dreamText" maxlength="500" required placeholder="A few words or a whole fragment is enough."></textarea>
+            <div class="form-actions">
+              <button class="btn" type="submit">Save note</button>
+            </div>
+            <p class="status" id="journal-status" role="status"></p>
+          </form>
+          <div class="journal-card">
+            <h3>Your notes</h3>
+            <ul class="note-list" id="note-list"></ul>
+            <h3>Symbols that return</h3>
+            <ul class="patterns" id="pattern-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel assistant-shell" id="assistant" aria-labelledby="assistant-heading">
+        <p class="kicker">assistant</p>
+        <h2 id="assistant-heading">Ask in Normal mode</h2>
+        <div class="mode-row">
+          <span class="mode-pill">Normal mode · no key needed</span>
+          <span class="muted">Optional: open AI model settings to connect Otari or another provider.</span>
+        </div>
+        <p id="assistant-status" role="status">Connecting the assistant…</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </section>
+
+      <footer class="site-footer">
+        <p>amaphupho is an open agentic web kit. The commercial journal at <a href="https://www.amaphupho.co.za">amaphupho.co.za</a> is a separate product. Readings are for reflection, not prediction.</p>
+      </footer>
+    </div>
+    <script type="module" src="/journal-ui.js"></script>
+    <script type="module" src="/agentic/site.js"></script>
+  </body>
+</html>

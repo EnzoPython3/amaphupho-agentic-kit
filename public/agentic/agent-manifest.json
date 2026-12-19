@@ -1,5 +1,5 @@
 {
-  "brand": "Amaphupho Assistant",
+  "brand": "amaphupho",
   "networks": [
     {
       "name": "amaphupho",
@@ -10,10 +10,10 @@
         "agentified-website"
       ],
       "sample_queries": [
-        "snake, water",
+        "snakes, water",
         "What have I written in my journal?",
         "Save a note that I dreamed of a river beside the house.",
-        "Spend a credit and write a full interpretation of my dream."
+        "Which symbols come back in my journal?"
       ]
     }
   ],

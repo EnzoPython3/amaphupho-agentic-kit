@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Gate and sample journal tests
+      - name: Gate, journal and dictionary tests
         run: npm test
 
       - name: Fetch the pinned runtime
@@ -36,3 +36,11 @@ jobs:
           done
           node scripts/expect-warnings.mjs -- node /tmp/agentic-web/skills/agentify-website/scripts/check_partner.mjs http://127.0.0.1:8080/agentic/amaphupho --origin http://localhost:8081
           node scripts/expect-warnings.mjs -- node /tmp/agentic-web/skills/agentify-website/scripts/check_partner.mjs http://localhost:8081/dream_symbol_lexicon --origin http://127.0.0.1:8080
+
+      - name: Stage 1 conformance
+        run: |
+          git clone --depth 1 https://github.com/cognizant-ai-labs/agentic-web.git /tmp/agentic-web-main
+          google-chrome --version
+          node /tmp/agentic-web-main/conformance/check_site.mjs http://127.0.0.1:8080/ --local-site --scripted-only
+          node /tmp/agentic-web-main/conformance/check_site.mjs http://127.0.0.1:8080/agentic/ --local-site --scripted-only
+          node /tmp/agentic-web-main/conformance/check_site.mjs http://127.0.0.1:8081/ --local-site --scripted-only

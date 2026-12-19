@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+:root {
+  --paper: #f6efe8;
+  --ink: #1c2420;
+  --muted: #5d564f;
+  --leaf: #314338;
+  --leaf-soft: #dce6d8;
+  --clay: #b5684a;
+  --card: #fffaf6;
+  --line: #d9cbbd;
+  --shadow: 0 18px 40px rgba(49, 67, 56, 0.08);
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Times New Roman", serif;
+  --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  background: #f6efe8;
+  font: 18px/1.55 var(--sans);
+}
+a { color: var(--leaf); }
+.wrap { width: min(72rem, calc(100% - 2rem)); margin: 0 auto; }
+.site-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.1rem 0 0.4rem; }
+.brand { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; color: inherit; }
+.brand-mark { width: 2.4rem; height: 2.4rem; border-radius: 999px; background: var(--leaf); color: #f6efe8; display: grid; place-items: center; font-family: var(--serif); }
+.brand-name { font-family: var(--serif); font-size: 1.55rem; }
+.hero { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 1.5rem; padding: 2rem 0 1.2rem; }
+.hero h1 { font-family: var(--serif); font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.1; margin: 0 0 0.8rem; }
+.lede, .muted { color: var(--muted); }
+.kicker { text-transform: lowercase; letter-spacing: 0.08em; color: var(--clay); font-size: 0.82rem; margin: 0 0 0.35rem; }
+.hero-card, .panel, .symbol-card { background: var(--card); border: 1px solid var(--line); border-radius: 1.2rem; box-shadow: var(--shadow); }
+.hero-card, .panel { padding: 1.2rem; }
+.panel { margin-bottom: 1.3rem; }
+.symbol-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.9rem; }
+.symbol-card { padding: 1rem; box-shadow: none; }
+.symbol-card h2 { margin: 0 0 0.3rem; font-family: var(--serif); font-size: 1.3rem; }
+.site-footer { padding: 0.4rem 0 2.4rem; color: var(--muted); }
+#agent-app .ns-llmbadge.mock, #agent-app .ns-llmbadge.normal {
+  background: #dce6d8; color: #314338; border: 1px solid #8aa084; font-weight: 600;
+}
+@media (max-width: 860px) {
+  .hero, .symbol-grid { grid-template-columns: 1fr; }
+  .site-header { flex-direction: column; align-items: flex-start; }
+}

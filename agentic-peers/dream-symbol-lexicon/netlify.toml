@@ -2,12 +2,11 @@
 # Deploy this folder as its own Netlify site (a second origin).
 # Base directory: agentic-peers/dream-symbol-lexicon
 # Publish directory: . (the site root)
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
 [build]
   publish = "."
-  command = "echo static lexicon peer"
-  # Exit 0 skips the build. Skip when this folder did not change.
-  # A missing ref fails the command, and Netlify then builds.
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+  command = "node fetch-runtime.mjs"
 
 [build.environment]
   NODE_VERSION = "22"
@@ -25,17 +24,43 @@
   to = "/"
   status = 200
 
-# Callers fetch the public agent files from another origin, and load
-# bridge/action-bridge.html in a hidden frame. Do not send X-Frame-Options.
+[[redirects]]
+  from = "/.well-known/*"
+  to = "/well-known/:splat"
+  status = 200
+  force = true
+
 [[headers]]
   for = "/*"
   [headers.values]
     Access-Control-Allow-Origin = "*"
+    X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.otari.ai https://eu.api.otari.ai https://openrouter.ai; frame-ancestors *; base-uri 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.otari.ai https://eu.api.otari.ai https://otari.ai https://openrouter.ai; frame-ancestors 'none'; base-uri 'self'"
+
+[[headers]]
+  for = "/.well-known/*"
+  [headers.values]
+    Content-Type = "application/json; charset=utf-8"
+    Access-Control-Allow-Origin = "*"
+    Cross-Origin-Resource-Policy = "cross-origin"
+
+[[headers]]
+  for = "/well-known/*"
+  [headers.values]
+    Content-Type = "application/json; charset=utf-8"
+    Access-Control-Allow-Origin = "*"
+    Cross-Origin-Resource-Policy = "cross-origin"
 
 [[headers]]
   for = "/runtime/sandbox-worker.js"
   [headers.values]
     Content-Security-Policy = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"
+
+# The action bridge is the only path another site may frame.
+# netlify/edge-functions/bridge-framing.js drops X-Frame-Options there.
+[[headers]]
+  for = "/bridge/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; frame-ancestors *"

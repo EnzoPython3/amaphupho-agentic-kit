@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Example readings shared with other agent sites. The example text is public,
+// Dictionary readings shared with other agent sites. The text is public,
 // so every caller may use the read. The raw request is not echoed.
 import { lookupSymbols } from "../lexicon.js";
 
@@ -11,7 +11,7 @@ class BridgeActions {
   static lookupAction() {
     return {
       name: "lookup_symbols",
-      description: "Look up a short example reading for symbol ids. Pass a comma-separated list such as example-symbol, example-second. Do not pass a dream. Returns the reading and the attribution, or ok false when an id is not in the example file.",
+      description: "Look up a short reading for symbol names. Pass a comma-separated list such as snakes, water. Do not pass a dream. Returns the reading and the attribution, or ok false when a name is not in this dictionary.",
       effect: "read",
       availability: "bridge",
       callerOrigins: ["*"],
@@ -23,7 +23,7 @@ class BridgeActions {
           symbols: {
             type: "string",
             maxLength: 80,
-            description: "Comma-separated symbol ids from the example file. Not a dream.",
+            description: "Comma-separated symbol names from this dictionary. Not a dream.",
           },
         },
       },

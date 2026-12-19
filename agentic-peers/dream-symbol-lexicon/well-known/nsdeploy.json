@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "dream_symbol_lexicon",
+      "front_man": "dictionary_reader",
+      "aliases": [
+        "dream_symbol_lexicon",
+        "dictionary_reader"
+      ],
+      "url": "dream_symbol_lexicon"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
