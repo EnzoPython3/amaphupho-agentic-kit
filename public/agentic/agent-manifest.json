@@ -23,7 +23,7 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://amaphupho-dictionary-kit.netlify.app"
+    "https://dictionary.amaphupho.co.za"
   ],
   "peer_policy": {
     "mode": "closed",

@@ -41,7 +41,12 @@ The pin is `845c2806f84c86d7d653c50ed577fda670ce138f` in `scripts/fetch-runtime.
 
 ## Hosting the two Netlify sites
 
-**App site.** Root `netlify.toml` publishes `public/`. The build fetches the runtime. Discovery JSON is also stored without the leading dot, and `/.well-known/*` and `/agentic/.well-known/*` rewrite to those copies. CORS `Access-Control-Allow-Origin: *` is set on `/agentic/*`, `/.well-known/*` and `/well-known/*`. Other pages send `X-Frame-Options: DENY`. The bridge does not: `netlify/edge-functions/bridge-framing.js` opens framing on `/agentic/bridge/*`.
+The live sites are:
+
+- App: `https://agentic.amaphupho.co.za`
+- Dictionary peer: `https://dictionary.amaphupho.co.za`
+
+**App site.** Root `netlify.toml` publishes `public/`. The build fetches the runtime. Discovery JSON is also stored without the leading dot, and `/.well-known/*` and `/agentic/.well-known/*` rewrite to those copies. CORS `Access-Control-Allow-Origin: *` is set on `/`, `/agentic/*`, `/.well-known/*` and `/well-known/*`. Other pages send `X-Frame-Options: DENY`. The bridge does not: `netlify/edge-functions/bridge-framing.js` opens framing on `/agentic/bridge/*`.
 
 **Dictionary peer.** Create a second Netlify site with:
 
@@ -51,10 +56,10 @@ The pin is `845c2806f84c86d7d653c50ed577fda670ce138f` in `scripts/fetch-runtime.
 
 That folder has its own `netlify.toml` and bridge edge function.
 
-**Peer origin.** The app currently allows `https://amaphupho-dictionary-kit.netlify.app`. If the peer URL changes, put that origin in `peer-origin.json` and run:
+**Peer origin.** The app currently allows `https://dictionary.amaphupho.co.za`. If the peer URL changes, put that origin in `peer-origin.json` and run:
 
 ```shell
-node scripts/set-peer-origin.mjs https://your-peer-site.netlify.app
+node scripts/set-peer-origin.mjs https://dictionary.amaphupho.co.za
 npm run runtime:fetch
 npm run agentic:build
 ```

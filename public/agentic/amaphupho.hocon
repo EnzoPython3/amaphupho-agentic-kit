@@ -23,7 +23,7 @@
     },
 
     "link_labels": {
-        "https://amaphupho-dictionary-kit.netlify.app/dream_symbol_lexicon": "amaphupho dream symbol dictionary"
+        "https://dictionary.amaphupho.co.za/dream_symbol_lexicon": "amaphupho dream symbol dictionary"
     },
 
     "commondefs": {
@@ -97,7 +97,7 @@ How to work:
 {cruse_rules}
 """,
             "tools": [
-                "https://amaphupho-dictionary-kit.netlify.app/dream_symbol_lexicon"
+                "https://dictionary.amaphupho.co.za/dream_symbol_lexicon"
             ]
         }
     ]
