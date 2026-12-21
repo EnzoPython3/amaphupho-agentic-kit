@@ -308,6 +308,10 @@ textarea { min-height: 8rem; resize: vertical; }
   font-weight: 600;
 }
 #agent-app .ns-devtoggle { opacity: 0.55; }
+
+/* The pop-up from an agent card never shows the agent's instructions. The page script removes
+   the heading and text; this keeps the text hidden if that script has not run yet. */
+#agent-app .ns-modal-card pre { display: none; }
 /* Sized to the window, so the message box shows without scrolling. */
 #agent-app.ns-composed-app [data-ns-slot="chat"] { min-height: 15rem; height: clamp(15rem, calc(100vh - 18.5rem), 34rem); height: clamp(15rem, calc(100svh - 18.5rem), 34rem); }
 /* The runtime asks for a tall chat. Here the window decides, so the box stays in view. */

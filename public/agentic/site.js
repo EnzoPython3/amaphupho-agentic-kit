@@ -309,6 +309,61 @@ function showMode(root, badgeState) {
   return mode;
 }
 
+/**
+ * One line of the pop-up's "What it did this session" list, in plain words. A line it does not
+ * know is left as it is, so a person's own words are never changed.
+ *
+ * :param text: The runtime's line.
+ * :return: The same line in this site's words.
+ */
+export function plainActivity(text) {
+  const said = String(text || "");
+  if (/^LLM call \(/.test(said)) {
+    return /\[mock\]/.test(said) ? "Normal mode wrote a reply" : "The AI model wrote a reply";
+  }
+  const tool = said.match(/^Ran tool: (\S+)/);
+  if (tool) {
+    const name = tool[1];
+    if (/deeper_reading/.test(name)) return "Asked you before amaphupho.co.za opened";
+    if (/lookup_symbols|lexicon/.test(name)) return "Looked up the symbol names";
+    if (/list_journal/.test(name)) return "Read your journal in this browser";
+    if (/save_journal/.test(name)) return "Saved a note in this browser";
+    if (/dream_patterns/.test(name)) return "Counted the symbols in your journal";
+    if (/render_cruse/.test(name)) return "Laid out the reply";
+    return "Used a tool";
+  }
+  if (/^Agent .* started$/.test(said)) return "Started work";
+  if (/^MCP /.test(said)) return "Asked the other website for a tool";
+  if (/^Backend call: /.test(said)) return "Contacted another website";
+  return said;
+}
+
+/**
+ * The pop-up that opens from an agent card. The runtime fills it with the agent's instructions
+ * and technical names; here the instructions are removed and the rest is put in plain words.
+ * Every write compares first, so the page watcher settles.
+ *
+ * :param root: The assistant's root element.
+ */
+function polishModal(root) {
+  const card = root.querySelector("#ns-modal-card");
+  if (!card) return;
+  for (const heading of card.querySelectorAll("h5")) {
+    if (heading.textContent.trim() !== "Instructions") continue;
+    const next = heading.nextElementSibling;
+    if (next && (next.tagName === "PRE" || next.classList.contains("ns-mrole"))) next.remove();
+    heading.remove();
+  }
+  const role = card.querySelector(".ns-mrole");
+  if (role) {
+    const [kind, ...rest] = role.textContent.split(" \u00b7 ");
+    const plainKind = ROLE_WORDS[kind.trim()] || kind.trim();
+    const address = rest.join(" \u00b7 ").split("/")[0].trim();
+    setText(role, address ? `${plainKind} \u00b7 ${address}` : plainKind);
+  }
+  for (const row of card.querySelectorAll(".ns-mact")) setText(row, plainActivity(row.textContent));
+}
+
 function polishAssistantChrome() {
   const root = document.querySelector("#agent-app");
   if (!root) return;
@@ -342,6 +397,7 @@ function polishAssistantChrome() {
     const text = el.textContent || "";
     if (text.includes("/")) el.textContent = text.split("/")[0];
   }
+  polishModal(root);
   const input = root.querySelector("#ns-input");
   if (input && !input.getAttribute("placeholder")?.includes("snakes")) {
     input.setAttribute("placeholder", "Type a dream, or a few symbols such as snakes, water");
