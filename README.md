@@ -37,7 +37,7 @@ The runtime is not committed. Fetch one pinned commit of the starter kit and cop
 node scripts/fetch-runtime.mjs
 ```
 
-The pin is `845c2806f84c86d7d653c50ed577fda670ce138f` in `scripts/fetch-runtime.mjs`. Do not edit the copied files.
+The pin is `02f289a73da34ddc8531c405af547fb9a9dff85c` in `scripts/fetch-runtime.mjs`. Do not edit the copied files.
 
 ## Hosting the two Netlify sites
 

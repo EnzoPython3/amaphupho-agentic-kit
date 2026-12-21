@@ -82,7 +82,9 @@ How to work:
 - Do not ask for the dream, and do not repeat any text the tool did not return.
 {cruse_rules}
 """,
-            "tools": []
+            "tools": [
+                "website_lookup_symbols"
+            ]
         }
     ]
 }

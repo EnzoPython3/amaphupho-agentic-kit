@@ -97,6 +97,9 @@ How to work:
 {cruse_rules}
 """,
             "tools": [
+                "website_list_journal_entries",
+                "website_save_journal_note",
+                "website_dream_patterns",
                 "https://agentic-dictionary.amaphupho.co.za/dream_symbol_lexicon"
             ]
         }
