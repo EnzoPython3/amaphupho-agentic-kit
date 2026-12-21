@@ -273,6 +273,10 @@ function setText(el, text) {
   if (el && el.textContent !== text) el.textContent = text;
 }
 
+function setAttr(el, name, value) {
+  if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+
 /**
  * Say which mode the chat is in, from the runtime's own "In use" line. Nothing is read from
  * storage, and the key itself is never looked at.
@@ -364,6 +368,44 @@ function polishModal(root) {
   for (const row of card.querySelectorAll(".ns-mact")) setText(row, plainActivity(row.textContent));
 }
 
+/**
+ * The Developer button says what it does and which way it is turned, and the technical panel
+ * gets its own way back. Every write compares first, so the page watcher settles.
+ *
+ * :param root: The assistant's root element.
+ */
+function polishDev(root) {
+  const button = root.querySelector("#ns-devtoggle");
+  if (!button) return;
+  const on = root.dataset.dev === "true";
+  setText(button, on ? "Back to the simple view" : "Show technical details");
+  setAttr(button, "aria-pressed", on ? "true" : "false");
+  setAttr(
+    button,
+    "title",
+    on ? "Hide the technical details and go back to the simple view" : "Show how the assistants work, step by step",
+  );
+  const panel = root.querySelector(".ns-dev");
+  if (panel && !panel.querySelector("#dev-back")) {
+    const back = document.createElement("button");
+    back.type = "button";
+    back.id = "dev-back";
+    back.className = "dev-back";
+    back.textContent = "Back to the simple view";
+    back.addEventListener("click", () => root.querySelector("#ns-devtoggle")?.click());
+    panel.prepend(back);
+  }
+}
+
+/** Once the technical view is off, a reload should stay simple, so ?dev=1 leaves the address. */
+function dropDevFromAddress(root) {
+  if (root.dataset.dev === "true") return;
+  const url = new URL(location.href);
+  if (url.searchParams.get("dev") !== "1") return;
+  url.searchParams.delete("dev");
+  history.replaceState(history.state, "", url);
+}
+
 function polishAssistantChrome() {
   const root = document.querySelector("#agent-app");
   if (!root) return;
@@ -398,6 +440,7 @@ function polishAssistantChrome() {
     if (text.includes("/")) el.textContent = text.split("/")[0];
   }
   polishModal(root);
+  polishDev(root);
   const input = root.querySelector("#ns-input");
   if (input && !input.getAttribute("placeholder")?.includes("snakes")) {
     input.setAttribute("placeholder", "Type a dream, or a few symbols such as snakes, water");
@@ -438,6 +481,11 @@ export async function start() {
       observer.observe(root, { childList: true, subtree: true, characterData: true });
     }
     bindSettingsButton();
+    // The runtime's own click handler runs first, so the new state is already set here.
+    root?.querySelector("#ns-devtoggle")?.addEventListener("click", () => {
+      polishDev(root);
+      dropDevFromAddress(root);
+    });
   } catch (error) {
     // Never leave a chat that works without its checks.
     lockChat();

@@ -307,11 +307,47 @@ textarea { min-height: 8rem; resize: vertical; }
   border: 1px solid #d9a79d;
   font-weight: 600;
 }
-#agent-app .ns-devtoggle { opacity: 0.55; }
+#agent-app .ns-devtoggle { opacity: 0.7; }
+#agent-app .ns-devtoggle.on { opacity: 1; }
 
 /* The pop-up from an agent card never shows the agent's instructions. The page script removes
    the heading and text; this keeps the text hidden if that script has not run yet. */
 #agent-app .ns-modal-card pre { display: none; }
+
+/* Technical view: the panel opens under the chat at full width and nothing scrolls sideways. */
+#agent-app[data-dev="true"] .assistant-panels { grid-template-columns: minmax(0, 1fr); }
+#agent-app[data-dev="true"] .ns-dev {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 1rem;
+  overflow: visible;
+  height: auto;
+}
+#agent-app[data-dev="true"] [data-ns-slot="agents"] > .ns-dev { height: auto; }
+#agent-app[data-dev="true"] .ns-dev > .ns-graph { flex: 1 1 18rem; min-width: 0; max-height: 22rem; overflow: auto; }
+#agent-app[data-dev="true"] .ns-dev > .ns-log { flex: 2 1 22rem; min-width: 0; max-height: 22rem; overflow-y: auto; overflow-x: hidden; }
+#agent-app .ns-tbox { display: flex; max-width: 100%; box-sizing: border-box; }
+#agent-app .ns-tbox > span:not(.ns-ticon):not(.ns-tdot) { min-width: 0; overflow-wrap: anywhere; }
+#agent-app .ns-row { overflow-wrap: anywhere; }
+#agent-app .ns-header { flex-wrap: wrap; row-gap: 0.4rem; }
+#agent-app .ns-breadcrumb { min-width: 0; overflow-wrap: anywhere; }
+#agent-app .dev-back {
+  flex: 1 1 100%;
+  align-self: flex-start;
+  margin: 0;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid #8aa084;
+  border-radius: 999px;
+  background: #fff;
+  color: #1c2420;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (max-width: 860px) {
+  #agent-app .dev-back { width: 100%; }
+}
 /* Sized to the window, so the message box shows without scrolling. */
 #agent-app.ns-composed-app [data-ns-slot="chat"] { min-height: 15rem; height: clamp(15rem, calc(100vh - 18.5rem), 34rem); height: clamp(15rem, calc(100svh - 18.5rem), 34rem); }
 /* The runtime asks for a tall chat. Here the window decides, so the box stays in view. */
