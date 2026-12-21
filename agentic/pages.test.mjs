@@ -164,3 +164,35 @@ test("no cookies: the privacy line is on both pages and nothing in the code can 
     assert.doesNotMatch(read(file), /set-cookie/i, `${file} sets a cookie`);
   }
 });
+
+test("outside links are https, not nofollow, and safe in a new tab; the dictionary link follows peer-origin.json", () => {
+  const pages = ["public/index.html", "public/agentic/index.html", "public/404.html", "public/thanks.html", "agentic-peers/dream-symbol-lexicon/index.html"];
+  const origin = JSON.parse(read("peer-origin.json")).origin;
+  for (const file of pages) {
+    const html = read(file);
+    for (const [tag] of html.matchAll(/<a\b[^>]*>/g)) {
+      const href = (tag.match(/href="([^"]*)"/) || [])[1] || "";
+      if (/^https?:/.test(href)) assert.match(href, /^https:/, `${file}: ${href} is not https`);
+      assert.doesNotMatch(tag, /nofollow/i, `${file}: ${tag}`);
+      if (/target="_blank"/.test(tag)) assert.match(tag, /rel="[^"]*\bnoopener\b/, `${file}: ${tag}`);
+    }
+  }
+  const footerLinks = (file) => [...(read(file).match(/<footer[\s\S]*?<\/footer>/)[0]).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  for (const file of pages.slice(0, 4)) {
+    const links = footerLinks(file);
+    assert.equal(links.includes(`${origin}/`), true, `${file} links to the dictionary at the peer origin`);
+    for (const want of ["https://www.amaphupho.co.za/glossary", "https://enzosnyman.com", "https://github.com/EnzoPython3/amaphupho-agentic-kit"]) {
+      assert.equal(links.includes(want), true, `${file} links to ${want}`);
+    }
+    assert.doesNotMatch(read(file).match(/<footer[\s\S]*?<\/footer>/)[0], /rel="[^"]*nofollow|<script/);
+  }
+  const dictionary = footerLinks(pages[4]);
+  for (const want of ["https://agentic.amaphupho.co.za/", "https://enzosnyman.com", "https://github.com/EnzoPython3/amaphupho-agentic-kit"]) {
+    assert.equal(dictionary.includes(want), true, `the dictionary page links to ${want}`);
+  }
+  // The links are in the HTML itself, not built by script.
+  for (const file of ["public/journal-ui.js", "public/agentic/site.js", "agentic-peers/dream-symbol-lexicon/site.js"]) {
+    assert.doesNotMatch(read(file), /enzosnyman\.com|footer-links/, file);
+  }
+  assert.match(read("scripts/set-peer-origin.mjs"), /"public\/index\.html"/);
+});
