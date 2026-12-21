@@ -336,6 +336,10 @@ export function plainActivity(text) {
     if (/render_cruse/.test(name)) return "Laid out the reply";
     return "Used a tool";
   }
+  if (/^\u2190 Replied: /.test(said)) {
+    // The dictionary's reply is markdown; show it without the marks.
+    return said.replace(/\*\*/g, "").replace(/^(\u2190 Replied:)\s*-\s+/, "$1 ");
+  }
   if (/^Agent .* started$/.test(said)) return "Started work";
   if (/^MCP /.test(said)) return "Asked the other website for a tool";
   if (/^Backend call: /.test(said)) return "Contacted another website";
@@ -406,6 +410,33 @@ function dropDevFromAddress(root) {
   history.replaceState(history.state, "", url);
 }
 
+/**
+ * The runtime's technical log, with the dashes and the "mock" label in this site's words. A line
+ * with neither is left alone, so the page watcher settles.
+ *
+ * :param text: One log line.
+ * :return: The same line without dashes or the mock label.
+ */
+export function plainLogLine(text) {
+  return String(text || "")
+    .replace(/\[MOCK \u2014 not a real LLM\]/g, "[Normal mode]")
+    .replace(/ \u2014 /g, " - ")
+    .replace(/[\u2013\u2014]/g, "-");
+}
+
+/**
+ * The runtime's consent card names the tokens and a mock price. A visitor needs the other
+ * website's name only. The first line of the card already names it.
+ *
+ * :param text: The card's small line, such as "localhost:8081 \u00b7 est. ~156 tokens (~$0.00 (mock))".
+ * :return: The host and a short note, or the same text when it has no estimate.
+ */
+export function plainConsentLine(text) {
+  const said = String(text || "");
+  const at = said.indexOf(" \u00b7 est.");
+  return at < 0 ? said : `${said.slice(0, at)} (a separate website)`;
+}
+
 function polishAssistantChrome() {
   const root = document.querySelector("#agent-app");
   if (!root) return;
@@ -439,9 +470,14 @@ function polishAssistantChrome() {
     const text = el.textContent || "";
     if (text.includes("/")) el.textContent = text.split("/")[0];
   }
+  for (const el of root.querySelectorAll(".ns-consent-sub")) setText(el, plainConsentLine(el.textContent));
+  for (const el of root.querySelectorAll(".ns-log *")) {
+    if (el.children.length === 0) setText(el, plainLogLine(el.textContent));
+  }
   polishModal(root);
   polishDev(root);
   const input = root.querySelector("#ns-input");
+  if (input) setAttr(input, "aria-label", "Your dream or symbols");
   if (input && !input.getAttribute("placeholder")?.includes("snakes")) {
     input.setAttribute("placeholder", "Type a dream, or a few symbols such as snakes, water");
   }
@@ -501,6 +537,11 @@ export async function start() {
       observer.observe(root, { childList: true, subtree: true, characterData: true });
     }
     bindSettingsButton();
+    // Escape closes the agent pop-up, as the x button does.
+    document.addEventListener("keydown", (event) => {
+      const modal = document.querySelector("#ns-modal");
+      if (event.key === "Escape" && modal && !modal.hidden) modal.hidden = true;
+    });
     // The runtime's own click handler runs first, so the new state is already set here.
     root?.querySelector("#ns-devtoggle")?.addEventListener("click", () => {
       polishDev(root);
