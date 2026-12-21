@@ -94,6 +94,10 @@ img { max-width: 100%; }
   font-weight: 600;
 }
 .lede { font-size: 1rem; margin: 0 0 0.5rem; color: var(--muted); }
+/* Two clear buttons and one short note, on a single row where there is room. */
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; margin: 0 0 0.6rem; }
+.hero-actions .btn { padding: 0.5rem 1.1rem; font-weight: 600; }
+.hero-note { flex: 1 1 14rem; margin: 0; font-size: 0.85rem; }
 .btn {
   display: inline-flex;
   align-items: center;
@@ -341,7 +345,7 @@ textarea { min-height: 8rem; resize: vertical; }
   #agent-app .dev-back { width: 100%; }
 }
 /* Sized to the window, so the message box shows without scrolling. */
-#agent-app.ns-composed-app [data-ns-slot="chat"] { min-height: 15rem; height: clamp(15rem, calc(100vh - 18.5rem), 34rem); height: clamp(15rem, calc(100svh - 18.5rem), 34rem); }
+#agent-app.ns-composed-app [data-ns-slot="chat"] { min-height: 15rem; height: clamp(15rem, calc(100vh - 19rem), 34rem); height: clamp(15rem, calc(100svh - 19rem), 34rem); }
 /* The runtime asks for a tall chat. Here the window decides, so the box stays in view. */
 #agent-app.ns-composed-app [data-ns-slot="chat"] > .ns-chat { min-height: 0; }
 .assistant-panels {
@@ -355,8 +359,11 @@ textarea { min-height: 8rem; resize: vertical; }
   .grid-3, .journal-layout, .assistant-panels { grid-template-columns: 1fr; }
   .site-header { align-items: flex-start; flex-direction: column; gap: 0.3rem; padding-top: 0.7rem; }
   .assistant-hero .kicker { display: none; }
-  .lede { font-size: 0.95rem; }
-  #agent-app.ns-composed-app [data-ns-slot="chat"] { height: clamp(15rem, calc(100vh - 23rem), 34rem); height: clamp(15rem, calc(100svh - 23rem), 34rem); }
+  .lede { font-size: 0.9rem; line-height: 1.35; }
+  .hero-actions { gap: 0.4rem; }
+  .hero-actions .btn { padding: 0.45rem 0.8rem; font-size: 0.92rem; white-space: nowrap; }
+  .hero-note { flex: 1 0 100%; font-size: 0.78rem; }
+  #agent-app.ns-composed-app [data-ns-slot="chat"] { height: clamp(15rem, calc(100vh - 23.5rem), 34rem); height: clamp(15rem, calc(100svh - 23.5rem), 34rem); }
 }
 @media (max-width: 600px) {
   /* On a small phone the short line above already says it; the room goes to the chat. */

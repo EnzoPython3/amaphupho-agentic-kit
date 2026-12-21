@@ -460,7 +460,27 @@ function bindSettingsButton() {
   });
 }
 
+/**
+ * The "Tell a dream" button puts the cursor in the message box. If the chat did not load,
+ * it still takes the visitor to the assistant instead of doing nothing.
+ */
+function bindHeroButton() {
+  const button = document.querySelector("#cta-dream");
+  if (!button) return;
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    const input = document.querySelector("#ns-input");
+    if (input) {
+      input.scrollIntoView({ block: "nearest" });
+      input.focus();
+    } else {
+      document.querySelector("#agent-app")?.scrollIntoView({ block: "start" });
+    }
+  });
+}
+
 export async function start() {
+  bindHeroButton();
   const siteBase = new URL("./", import.meta.url).href;
   try {
     // Normal mode goes in before the assistant starts, so the first reply is already clean.

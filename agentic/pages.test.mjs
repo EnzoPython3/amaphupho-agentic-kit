@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { DEEPER_READING_URL } from "../public/agentic/site-actions.js";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -86,6 +87,22 @@ test("the journal is an open section under the assistant, with every part it had
   assert.doesNotMatch(read("public/journal-ui.js"), /openForLinks|journal-details|Open to read or add one/);
   assert.doesNotMatch(read("public/site.css"), /journal-details/);
   for (const id of ["assistant-status", "mode-pill", "mode-line"]) assert.equal(home.includes(`id="${id}"`), true, id);
+});
+
+test("the hero has two buttons, and the deeper reading is a plain link to the same address the chat uses", () => {
+  for (const html of [home, assistantPage]) {
+    const hero = block(html, "assistant", "section");
+    assert.match(hero, /<a class="btn" id="cta-dream" href="#agent-app">Tell a dream<\/a>/);
+    const link = hero.match(/<a [^>]*id="cta-deeper"[^>]*>Get a deeper reading<\/a>/);
+    assert.ok(link, "the deeper reading link");
+    assert.equal(link[0].match(/href="([^"]+)"/)[1], DEEPER_READING_URL);
+    assert.match(link[0], /target="_blank"/);
+    assert.match(link[0], /rel="noopener"/);
+    assert.match(visible(hero), /Opens amaphupho\.co\.za in a new tab\. Nothing is sent with it\./);
+    assert.match(read("public/agentic/site.js"), /#cta-dream/);
+    // The how-a-visit-works step names the button.
+    assert.match(block(html, "privacy", "section"), /Get a deeper reading/);
+  }
 });
 
 test("the copy rules hold on every page and in the page code", () => {
