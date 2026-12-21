@@ -196,3 +196,10 @@ test("outside links are https, not nofollow, and safe in a new tab; the dictiona
   }
   assert.match(read("scripts/set-peer-origin.mjs"), /"public\/index\.html"/);
 });
+
+test("on a phone the chat height leaves room for the hero, so the message box shows on the first screen", () => {
+  const css = read("public/site.css");
+  const rule = css.match(/\[data-ns-slot="chat"\] \{ height: clamp\(15rem, calc\(100vh - ([\d.]+)rem\)/);
+  assert.ok(rule, "the phone chat height rule is present");
+  assert.ok(Number(rule[1]) >= 24.5, `the chat leaves ${rule[1]}rem for the page above it, 24.5rem measured at 390x844`);
+});
