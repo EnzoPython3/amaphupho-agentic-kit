@@ -48,7 +48,11 @@ function render() {
   }
   for (const row of rows) {
     const item = document.createElement("li");
-    item.innerHTML = `<span>${row.name}</span><strong>${row.count}</strong>`;
+    const name = document.createElement("span");
+    name.textContent = row.name;
+    const count = document.createElement("strong");
+    count.textContent = String(row.count);
+    item.append(name, count);
     patterns.append(item);
   }
 }
@@ -64,7 +68,13 @@ function bindForm() {
       title: String(data.get("title") || ""),
       dreamText: String(data.get("dreamText") || ""),
     });
-    if (status) status.textContent = result.ok ? "Saved in this browser." : result.reason;
+    if (status) {
+      status.textContent = result.ok
+        ? result.where === "this browser only"
+          ? "Saved in this browser only."
+          : "Kept in this tab only, until you close it."
+        : result.reason;
+    }
     if (result.ok) form.reset();
     render();
   });
