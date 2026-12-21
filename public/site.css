@@ -266,6 +266,12 @@ textarea { min-height: 8rem; resize: vertical; }
   font-size: 0.95rem;
 }
 
+.footer-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0.6rem 0 0; }
+.footer-links a { color: var(--leaf); }
+
+.contact-grid { display: grid; align-items: start; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0 2rem; }
+.contact-grid .privacy-card .muted { margin-top: 0.8rem; font-size: 0.9rem; }
+
 #agent-app {
   --ns-font: var(--sans);
   --ns-bg: #fffaf6;
@@ -356,7 +362,7 @@ textarea { min-height: 8rem; resize: vertical; }
 #agent-app .ns-consent { background: #fff7e8; color: #1c2420; }
 
 @media (max-width: 860px) {
-  .grid-3, .journal-layout, .assistant-panels { grid-template-columns: 1fr; }
+  .grid-3, .journal-layout, .assistant-panels, .contact-grid { grid-template-columns: 1fr; }
   .site-header { align-items: flex-start; flex-direction: column; gap: 0.3rem; padding-top: 0.7rem; }
   .assistant-hero .kicker { display: none; }
   .lede { font-size: 0.9rem; line-height: 1.35; }

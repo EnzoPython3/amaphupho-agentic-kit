@@ -144,7 +144,7 @@ const HELLO_KEY = "Tell me a dream, or a few symbols such as snakes, water. Your
 const MODES = {
   normal: {
     pill: "Normal mode: no key needed",
-    line: "Nothing you type leaves this browser, except symbol names after you agree on a card.",
+    line: "Nothing you type in the chat or journal leaves this browser, except symbol names after you agree on a card.",
     state: "No key is set. Normal mode needs none.",
   },
   key: {

@@ -106,7 +106,7 @@ test("the hero has two buttons, and the deeper reading is a plain link to the sa
 });
 
 test("the copy rules hold on every page and in the page code", () => {
-  const pages = ["public/index.html", "public/agentic/index.html", "public/404.html", "agentic-peers/dream-symbol-lexicon/index.html"];
+  const pages = ["public/index.html", "public/agentic/index.html", "public/404.html", "public/thanks.html", "agentic-peers/dream-symbol-lexicon/index.html"];
   const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "agentic-peers/dream-symbol-lexicon/site.js"];
   for (const file of [...pages, ...code]) {
     const text = read(file);
@@ -125,4 +125,31 @@ test("the 404 page points at the assistant", () => {
   const missing = read("public/404.html");
   assert.match(missing, /href="\/#assistant"/);
   assert.equal((missing.match(/<h1\b/g) || []).length, 1);
+});
+
+test("the thanks page has one heading and a way back to the assistant", () => {
+  const thanks = read("public/thanks.html");
+  assert.equal((thanks.match(/<h1\b/g) || []).length, 1);
+  assert.match(thanks, /href="\/#assistant"/);
+  assert.match(thanks, /<footer class="site-footer">/);
+});
+
+test("the updates form is a plain Netlify form that the assistant cannot reach", () => {
+  for (const html of [home, assistantPage]) {
+    const contact = block(html, "contact", "section");
+    assert.match(contact, /href="mailto:support@amaphupho\.co\.za"/);
+    assert.match(contact, /href="https:\/\/github\.com\/EnzoPython3\/amaphupho-agentic-kit\/issues"/);
+    const form = block(contact, "updates-form-card", "article");
+    assert.match(form, /^<article[^>]*\bdata-nsdeploy-ignore\b/);
+    const tag = form.match(/<form\b[^>]*>/)[0];
+    for (const part of ['name="updates"', 'method="POST"', 'action="/thanks.html"', 'data-netlify="true"']) assert.equal(tag.includes(part), true, part);
+    assert.match(form, /<input type="hidden" name="form-name" value="updates">/);
+    assert.match(form, /<input id="updates-email" name="email" type="email" required/);
+    assert.match(form, /<label for="updates-email">/);
+    assert.doesNotMatch(contact, /<script\b/);
+    assert.equal((html.match(/<form\b/g) || []).length, 2, "only the journal form and the updates form");
+    assert.match(visible(contact), /Get news about amaphupho by email\. We use your address only for that\. To stop, email support@amaphupho\.co\.za\. Your address goes to Netlify, which hosts this site\. It is separate from the chat and the journal\./);
+    assert.match(html, /<a href="#contact">Contact<\/a>/);
+  }
+  assert.match(read("public/agentic/site.js"), /Nothing you type in the chat or journal leaves this browser, except symbol names after you agree on a card\./);
 });

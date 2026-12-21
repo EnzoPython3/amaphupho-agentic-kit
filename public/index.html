@@ -22,6 +22,7 @@
           <a href="#assistant">Assistant</a>
           <a href="#journal">Journal</a>
           <a href="#privacy">Privacy</a>
+          <a href="#contact">Contact</a>
           <a href="/agentic/">Assistant page</a>
         </nav>
       </header>
@@ -115,10 +116,37 @@
             </ol>
           </div>
         </section>
+
+        <section id="contact" aria-labelledby="contact-heading">
+          <p class="kicker">stay in touch</p>
+          <h2 id="contact-heading">Support and updates</h2>
+          <div class="contact-grid">
+            <article class="privacy-card">
+              <h3>Need help?</h3>
+              <p>Email <a href="mailto:support@amaphupho.co.za">support@amaphupho.co.za</a>, or report a problem on <a href="https://github.com/EnzoPython3/amaphupho-agentic-kit/issues" target="_blank" rel="noopener">GitHub</a>.</p>
+            </article>
+            <article class="privacy-card" id="updates-form-card" data-nsdeploy-ignore>
+              <h3>Get updates</h3>
+              <form class="updates-form" name="updates" method="POST" action="/thanks.html" data-netlify="true" netlify-honeypot="bot-field">
+                <input type="hidden" name="form-name" value="updates">
+                <p class="trap" hidden><label>Leave this empty: <input name="bot-field" type="text" tabindex="-1" autocomplete="off"></label></p>
+                <label for="updates-email">Your email address</label>
+                <input id="updates-email" name="email" type="email" required autocomplete="email">
+                <div class="form-actions">
+                  <button class="btn" type="submit">Send me news</button>
+                </div>
+                <p class="muted">Get news about amaphupho by email. We use your address only for that. To stop, email support@amaphupho.co.za. Your address goes to Netlify, which hosts this site. It is separate from the chat and the journal.</p>
+              </form>
+            </article>
+          </div>
+        </section>
       </main>
 
       <footer class="site-footer">
         <p>amaphupho is an open agentic web kit. The commercial journal at <a href="https://www.amaphupho.co.za">amaphupho.co.za</a> is a separate product. Readings are for reflection, not prediction.</p>
+        <p class="footer-links">
+          <a href="#contact">Contact</a>
+        </p>
       </footer>
     </div>
     <script type="module" src="/journal-ui.js"></script>
