@@ -97,7 +97,7 @@ test("the hero has two buttons, and the deeper reading is a plain link to the sa
     assert.ok(link, "the deeper reading link");
     assert.equal(link[0].match(/href="([^"]+)"/)[1], DEEPER_READING_URL);
     assert.match(link[0], /target="_blank"/);
-    assert.match(link[0], /rel="noopener"/);
+    assert.match(link[0], /rel="noopener noreferrer"/);
     assert.match(visible(hero), /Opens amaphupho\.co\.za in a new tab\. Nothing is sent with it\./);
     assert.match(read("public/agentic/site.js"), /#cta-dream/);
     // The how-a-visit-works step names the button.
@@ -144,6 +144,8 @@ test("the updates form is a plain Netlify form that the assistant cannot reach",
     const tag = form.match(/<form\b[^>]*>/)[0];
     for (const part of ['name="updates"', 'method="POST"', 'action="/thanks.html"', 'data-netlify="true"']) assert.equal(tag.includes(part), true, part);
     assert.match(form, /<input type="hidden" name="form-name" value="updates">/);
+    assert.match(tag, /netlify-honeypot="bot-field"/);
+    assert.match(form, /name="bot-field"/);
     assert.match(form, /<input id="updates-email" name="email" type="email" required/);
     assert.match(form, /<label for="updates-email">/);
     assert.doesNotMatch(contact, /<script\b/);

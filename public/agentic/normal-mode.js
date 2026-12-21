@@ -413,7 +413,7 @@ function lastTold(earlier) {
 
 function help(greeting) {
   const names = joinWords(SYMBOL_IDS.map((name) => `**${name}**`));
-  const can = "You can also ask what is in your journal, ask me to save a note, or ask for a deeper reading on amaphupho.co.za.";
+  const can = `You can also ask what is in your journal, ask me to save a note, or [get a deeper reading on amaphupho.co.za](${DEEPER_READING_URL}).`;
   if (greeting) {
     return `Hello. I am the amaphupho dream assistant. Tell me a dream, or a few symbols, and I will ask the dream symbol dictionary about the ones it knows: ${names}.\n\n${can}`;
   }
@@ -442,8 +442,8 @@ function dictionaryAnswer(turn, result) {
   if (!names.length) return text;
   const stayed = onlyNames(turn.said) ? "" : " The rest of what you wrote stayed in this browser.";
   const next = onlyNames(turn.said)
-    ? "Ask for **a deeper reading** to carry on at amaphupho.co.za."
-    : "Say **save it** to keep your words in your private journal here, or ask for **a deeper reading** to carry on at amaphupho.co.za.";
+    ? `[Get a deeper reading](${DEEPER_READING_URL}) to carry on at amaphupho.co.za.`
+    : `Say **save it** to keep your words in your private journal here, or [get a deeper reading](${DEEPER_READING_URL}) to carry on at amaphupho.co.za.`;
   return [
     `Here is what the dream symbol dictionary says about ${joinWords(names.map((name) => `**${name}**`))}.`,
     text,
@@ -467,7 +467,7 @@ function handoffAnswer(result) {
     return "amaphupho.co.za is opening in a new tab. Nothing from this page was sent with it: not your dream, not your journal, not this chat. You sign in on amaphupho.co.za and tell your dream there.";
   }
   if (status === "cancelled") {
-    return "No problem. Nothing was opened and nothing was sent. You can ask for a deeper reading whenever you like.";
+    return `No problem. Nothing was opened and nothing was sent. You can [get a deeper reading](${DEEPER_READING_URL}) whenever you like.`;
   }
   return `The deeper reading could not be opened just now. Nothing was sent. You can also open [amaphupho.co.za](${DEEPER_READING_URL}) yourself.`;
 }

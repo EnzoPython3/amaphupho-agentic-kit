@@ -127,7 +127,7 @@ function assertPlain(answer) {
   for (const bad of ["{", "}", "(mock", "Error from tool", "lexicon", "Lexicon", "Amaphupho", "limited mode", "undefined", "null", "[object"]) {
     assert.equal(answer.includes(bad), false, `the reply holds ${bad}: ${answer}`);
   }
-  assert.doesNotMatch(answer, /[–—]/);
+  assert.doesNotMatch(answer, /[\u2013\u2014]/);
 }
 
 test("each agent is told apart by its tools", () => {
@@ -276,6 +276,7 @@ test("the deeper reading is offered only when asked for, and saying no is fine",
   const no = runPage("I would like a deeper reading.", { confirm: false });
   assertPlain(no.answer);
   assert.match(no.answer, /Nothing was opened and nothing was sent/);
+  assert.match(no.answer, /\[get a deeper reading\]\(https:\/\/www\.amaphupho\.co\.za\/\)/);
 
   for (const said of [BUG_SENTENCE, "I was going deeper into the water with the cattle", "snakes, water", "What have I written in my journal?", "save this: a river", "hello"]) {
     const page = runPage(said);
@@ -635,7 +636,7 @@ test("this file needs no runtime and holds to the copy rules", () => {
   const source = fs.readFileSync(path.join(here, "../public/agentic/normal-mode.js"), "utf8");
   assert.match(source, /SPDX-License-Identifier: Apache-2\.0/);
   assert.equal(source.includes("runtime/"), false);
-  assert.doesNotMatch(source, /[–—]/);
+  assert.doesNotMatch(source, /[\u2013\u2014]/);
   assert.doesNotMatch(source, /Amaphupho|limited mode/);
   assert.doesNotMatch(source, /\bfetch\s*\(|XMLHttpRequest|sendBeacon|window\.open/);
 });
