@@ -128,6 +128,39 @@ const MODES = {
   },
 };
 
+// The runtime writes its small "working" lines from tool names, which gives words such as
+// "Lexicon" and a capital A in amaphupho. These are the same lines in this site's own words.
+const STATUS_WORDS = [
+  [/Planning your trip…/, "Planning your request…"],
+  [/Done \u2014 see your answer on the left\./, "Done. Your answer is in the chat."],
+  [/Running Website Ask [Aa]maphupho For Deeper Reading…/, "Asking you before amaphupho.co.za opens…"],
+  [/Website Ask [Aa]maphupho For Deeper Reading finished/, "You answered"],
+  [/Running Website Lookup Symbols…/, "Looking up the symbol names…"],
+  [/Website Lookup Symbols finished/, "The symbol names were looked up"],
+  [/Running Website List Journal Entries…/, "Reading your journal in this browser…"],
+  [/Website List Journal Entries finished/, "Your journal was read"],
+  [/Running Website Save Journal Note…/, "Saving the note in this browser…"],
+  [/Website Save Journal Note finished/, "The note was saved"],
+  [/Running Website Dream Patterns…/, "Counting the symbols in your journal…"],
+  [/Website Dream Patterns finished/, "The symbols were counted"],
+  [/Running Render Cruse…/, "Laying out the reply…"],
+  [/Render Cruse finished/, "The reply was laid out"],
+  [/[Aa]maphupho Assistant/, "The assistant"],
+  [/Dictionary Reader/, "The dictionary"],
+  [/^Journal Keeper/, "The journal keeper"],
+  [/Journal Keeper/, "the journal keeper"],
+  [/^Dream Symbol Lexicon/, "The dream symbol dictionary"],
+  [/Dream Symbol Lexicon/, "the dream symbol dictionary"],
+];
+const ROLE_WORDS = { "your concierge": "your dream assistant", "partner network": "a separate website" };
+
+/** A runtime status line in this site's words. A line it does not know is left as it is. */
+export function plainStatus(text) {
+  let out = String(text || "");
+  for (const [from, to] of STATUS_WORDS) out = out.replace(from, to);
+  return out;
+}
+
 function setText(el, text) {
   if (el && el.textContent !== text) el.textContent = text;
 }
@@ -180,6 +213,12 @@ function polishAssistantChrome() {
   const first = root.querySelector(".ns-msg.bot");
   if (first && /web of agents in action/i.test(first.textContent || "")) {
     first.textContent = mode.kind === "key" ? HELLO_KEY : HELLO_NORMAL;
+  }
+  for (const el of root.querySelectorAll(".ns-turn-status-text, #ns-status-text")) {
+    setText(el, plainStatus(el.textContent));
+  }
+  for (const el of root.querySelectorAll(".ns-arole")) {
+    if (ROLE_WORDS[el.textContent]) el.textContent = ROLE_WORDS[el.textContent];
   }
   const input = root.querySelector("#ns-input");
   if (input && !input.getAttribute("placeholder")?.includes("snakes")) {

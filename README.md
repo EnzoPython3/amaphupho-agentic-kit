@@ -10,24 +10,52 @@ The browser runtime is published upstream, under Apache-2.0, at [cognizant-ai-la
 
 ## What a visitor sees
 
-The app site is a privacy-first dream reflection and journaling assistant:
+The app site opens on the dream assistant. The visitor types a dream, or a few symbols, and gets a short sourced reading.
 
-- The journal stays in the visitor's browser (`localStorage`).
-- An explicit consent card appears before the assistant contacts the dictionary peer.
-- Only symbol names, never the raw dream, are sent across origins.
+- An explicit consent card appears before the assistant contacts the dream symbol dictionary, which is a second site.
+- Only symbol names, never the raw dream, are sent across origins. The page checks this in code before the card appears.
+- The private journal is optional and sits lower on the page. It stays in the visitor's browser (`localStorage`). Saving a note asks for nothing and sends nothing.
+- A deeper reading happens on amaphupho.co.za. When the visitor asks for one, the page asks first, then opens amaphupho.co.za in a new tab. Nothing is sent with it.
 - **Normal mode** works with no API key. AI model settings stay available if a visitor wants to connect Otari or another provider.
 
 The dictionary peer is a second origin. It answers with sourced readings for six verified symbols: snakes, water, ancestors, cattle, house and river. Language names are included only when the public [amaphupho dream-meaning pages](https://www.amaphupho.co.za/glossary) list them.
+
+## The two agents
+
+`public/agentic/amaphupho.hocon` declares two agents. The runtime gives each agent only the tools it lists, and `agentic/network.test.mjs` checks the lists.
+
+| Agent | Talks to | Tools |
+| --- | --- | --- |
+| `amaphupho_assistant` (front agent) | the visitor | `journal_keeper`, the dictionary peer, and `website_ask_amaphupho_for_deeper_reading` |
+| `journal_keeper` | the assistant only | `website_list_journal_entries`, `website_save_journal_note`, `website_dream_patterns` |
+
+- The assistant has no journal tool. It asks `journal_keeper`, and `journal_keeper` cannot call another site.
+- The assistant sends the dictionary a comma-separated list of symbol names, at most eight. `public/agentic/site.js` refuses any other request before the consent card, so nothing is sent.
+- Private context (`sly_data`) is shared with nobody: the allow list is empty.
+- `ask_amaphupho_for_deeper_reading` is the only action marked `irreversible`. The page shows its own confirmation dialog. The main control is a plain link to `https://www.amaphupho.co.za/`, with no query string, so the visitor's own press opens the tab. The action itself sends nothing.
+
+## Normal mode
+
+With no key, the starter kit's runtime answers with a demo that calls every tool once and passes the whole message to each. `public/agentic/normal-mode.js` takes its place for this site's agents. It wraps one method of the runtime's model client from outside, so the runtime files stay unchanged.
+
+- It reads the visitor's last message and picks at most one tool.
+- It finds the symbol names in the message and gives the dictionary those names only.
+- It saves a note only when asked, and opens the deeper reading only when asked.
+- It writes a plain reply. No AI model is used, so nothing typed goes to an AI provider.
+
+With a key, the visitor's AI model writes the replies, and what the visitor types goes to that provider. One step still runs here: a request to the dictionary is cut down to the symbol names in it. The key is saved in the visitor's browser and goes only to the AI provider they pick.
 
 ## How the pieces fit
 
 **Agent file.** `public/agentic/amaphupho.hocon` is the source for the assistant network. `amaphupho.network.json` is the published JSON. `agent-manifest.json` names the network, the bridge, and the one peer origin the assistant may call. Discovery files sit beside that network and at the site root.
 
-**Bridge.** `public/agentic/bridge/` is the page another agent site loads in a hidden frame. `bridge-actions.js` registers no actions, so a caller does not receive the private journal. `public/agentic/site-actions.js` is the page-local module. It lists, saves and counts the browser journal.
+**Bridge.** `public/agentic/bridge/` is the page another agent site loads in a hidden frame. `bridge-actions.js` registers no actions, so a caller does not receive the private journal. `public/agentic/site-actions.js` is the page-local module. It lists, saves and counts the browser journal, and holds the deeper-reading action.
 
-**Dictionary peer.** `agentic-peers/dream-symbol-lexicon/` is a second site. The assistant may call it only after the visitor agrees. The peer receives only the text of that request. A page that has to be sure runs the symbol-names gate on the text before it is sent.
+**Page code.** `public/agentic/site.js` starts the assistant, installs Normal mode, the names-only check and the confirmation dialog, and shows whether a key is in use. It reads that from the runtime's own "In use" line and never looks at the key.
 
-**Symbol-names gate.** `agentic/symbol-names-gate/` is a one-file check you can copy on its own. Pass the names you allow. It accepts a short comma-separated list of those names and refuses a sentence.
+**Dictionary peer.** `agentic-peers/dream-symbol-lexicon/` is a second site. The assistant may call it only after the visitor agrees. The peer receives only the text of that request.
+
+**Symbol-names gate.** `public/agentic/symbol-names-gate/` is a one-file check you can copy on its own. Pass the names you allow. It accepts a short comma-separated list of those names and refuses a sentence.
 
 ## Runtime
 
@@ -73,6 +101,8 @@ npm run serve:peer
 ```
 
 The app is `http://127.0.0.1:8080/` and `http://127.0.0.1:8080/agentic/`. The peer is `http://127.0.0.1:8081/`.
+
+`npm run serve:public` serves the files as published, so the page asks the live dictionary. To try both sites on one machine, start the app with `npm run serve:local` in its place. It serves the page as if the dictionary lived at `http://localhost:8081`. No file on disk changes.
 
 ## Check the networks with the starter kit
 
