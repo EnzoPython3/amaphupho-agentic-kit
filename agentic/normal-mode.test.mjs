@@ -19,7 +19,7 @@ import {
   planReply,
   roleOf,
   tidyDictionaryCall,
-} from "./normal-mode.js";
+} from "../public/agentic/normal-mode.js";
 import {
   SYMBOL_IDS,
   deeperReadingReceipt,
@@ -27,9 +27,9 @@ import {
   listJournal,
   resetJournalForTests,
   saveJournalNote,
-} from "./site-actions.js";
-import { LEXICON } from "../../agentic-peers/dream-symbol-lexicon/lexicon-data.js";
-import { lookupSymbols } from "../../agentic-peers/dream-symbol-lexicon/lexicon.js";
+} from "../public/agentic/site-actions.js";
+import { LEXICON } from "../agentic-peers/dream-symbol-lexicon/lexicon-data.js";
+import { lookupSymbols } from "../agentic-peers/dream-symbol-lexicon/lexicon.js";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const BUG_SENTENCE = "dream about a river shaped like a snake";
@@ -379,8 +379,260 @@ test("the wrapper answers only without a key, and passes a key's calls through",
   await assert.rejects(new FakeClient("browser://mock").chat({ messages: [{ role: "user", content: "snakes" }], tools: FRONT, signal: stopped.signal }));
 });
 
+/** What the assistant does first with a message: its first step, in a few words. */
+function firstStep(said, history = [], tools = FRONT) {
+  const messages = [{ role: "system", content: "rules" }, ...history.map((content) => ({ role: "user", content })), { role: "user", content: said }];
+  const reply = planReply({ messages, tools });
+  if (!reply.toolCalls.length) return "says";
+  const made = reply.toolCalls[0].function;
+  const args = JSON.parse(made.arguments);
+  if (made.name === HANDOFF) return "deeper reading";
+  if (made.name === DICTIONARY) return `dictionary: ${args.request}`;
+  if (args.request.startsWith("Save this note, using these exact words: ")) return `save: ${args.request.slice(41)}`;
+  return args.request.startsWith("List") ? "list" : "patterns";
+}
+
+test("a dream that only mentions deeper, save, notes or amaphupho is read as a dream", () => {
+  const dreams = [
+    ["The water got deeper and deeper; it had a strange meaning", "water"],
+    ["I kept going deeper into the river, searching for meaning", "river"],
+    ["The river grew deeper and I took a look at the snakes.", "river, snakes"],
+    ["I want to swim but the river has a deeper meaning", "river"],
+    ["I want to go deeper into the river", "river"],
+    ["I dreamed that a woman gave me a full reading of my palm by the river", "river"],
+    ["I dreamed I went to the shop to open amaphupho for my mother, then snakes came", "snakes"],
+    ["I dreamed my ancestors told me to go to amaphupho", "ancestors"],
+    ["The river rose and I tried to save it from the water", "river, water"],
+    ["I tried to save it, the river was taking my house", "river, house"],
+    ["Save me, I shouted, as the river rose", "river"],
+    ["Keep reading about snakes", "snakes"],
+    ["Keep it secret, the snake told me", "snakes"],
+    ["Remember the river, grandmother said", "river"],
+    ["Store was closed when I got to the river", "river"],
+    ["I dreamed I read my notes by the river", "river"],
+    ["I see snakes in my notes", "snakes"],
+    ["Look at the snake in my journal", "snakes"],
+    ["The snake comes most often at night", "snakes"],
+    ["Hello, I dreamed of a river", "river"],
+    ["The deeper meaning of the river scared me", "river"],
+    ["I dreamed of a snake. The deeper meaning was clear to me.", "snakes"],
+    ["The full meaning of my dream was a snake.", "snakes"],
+    ["I dreamed of a river. The full meaning escapes me.", "river"],
+    ["I walked by the river and I want a deeper meaning in my life", "river"],
+    ["I saw a snake and I wanted a deeper meaning", "snakes"],
+    ["I could not save it and the water rose", "water"],
+    // A question about a symbol's meaning is for the dictionary, not the hand-off.
+    ["What is the deeper meaning of water?", "water"],
+    ["Is there a deeper meaning to snakes?", "snakes"],
+    ["What is the full meaning of a river in a dream?", "river"],
+    ["Can I have the full meaning of snakes?", "snakes"],
+    ["I want the full meaning of snakes.", "snakes"],
+    ["Snakes in the house. Is there a deeper meaning?", "snakes, house"],
+    ["I dreamed of a snake, give me a deeper meaning", "snakes"],
+    ["There is a pattern in my dreams, snakes come back.", "snakes"],
+    ["What does a river most often mean in dreams?", "river"],
+    ["I saw my gran at the river and she said, save it.", "river"],
+    // Someone speaking inside the dream is part of the dream.
+    ["Save this child, a woman screamed in my dream, near the river.", "river"],
+    ["Write it down, my gran told me in the dream, the water means change.", "water"],
+    ["Read my notes, said my teacher in my dream, at the river.", "river"],
+    ["Give me a deeper reading of my life, said my ancestor in the dream.", "ancestors"],
+    ["My gran said, give me a deeper reading. Then the river rose.", "river"],
+    ["Could you save it? the voice asked me in my dream about the cattle.", "cattle"],
+  ];
+  for (const [said, names] of dreams) {
+    assert.equal(firstStep(said), `dictionary: ${names}`, said);
+  }
+});
+
+test("a message that opens with save is saved, with the visitor's words whole", () => {
+  const saves = [
+    ["Save this: I went deeper into the river and found no meaning", "I went deeper into the river and found no meaning"],
+    ["Save this: the water was deeper than the meaning I wanted", "the water was deeper than the meaning I wanted"],
+    ["Save this dream: it was a river", "it was a river"],
+    ["Save this note: the river was red", "the river was red"],
+    ["Save this note to my journal: a river", "a river"],
+    ["Save my dream about the river", "my dream about the river"],
+    ["Save the dream about the river and the snake", "the dream about the river and the snake"],
+    ["Can you save this to my journal: snakes in the water", "snakes in the water"],
+    ["Write this down: a snake by the door", "a snake by the door"],
+    ["Note: the river was red", "the river was red"],
+    ["Remember this: I saw my grandmother", "I saw my grandmother"],
+    ["Add this to my journal: water everywhere", "water everywhere"],
+    ["Save this. I dreamed of a river", "I dreamed of a river"],
+    ["I dreamed of a river and snakes. Save it.", "I dreamed of a river and snakes."],
+    ["I dreamed of a river and snakes, please save it", "I dreamed of a river and snakes"],
+    ["I dreamed of a river, can you save it?", "I dreamed of a river"],
+    ["Save this dream. I was in a river.", "I was in a river."],
+    ["Keep this dream. River and snake", "River and snake"],
+    ["Save this dream\nI was in a river", "I was in a river"],
+    ["I dreamed of a river\nsave it", "I dreamed of a river"],
+    ["I dreamed of a river, save it", "I dreamed of a river"],
+    ["I dreamed of a river - save it", "I dreamed of a river"],
+    ["I dreamed of a river. Save it \u{1F64F}", "I dreamed of a river."],
+    ["I dreamed of a river. Save it. Thanks!", "I dreamed of a river."],
+    ["Hi! Save this: river", "river"],
+    ["Sawubona, save this: river", "river"],
+    ["I dreamed of a snake. Add it to my journal", "I dreamed of a snake."],
+    ["I dreamed of a snake; keep this in my notes", "I dreamed of a snake"],
+    ["The full meaning escapes me. I dreamed of a river. Save it.", "The full meaning escapes me. I dreamed of a river."],
+    ["Save this: show me my journal", "show me my journal"],
+    ["Save this: I told him save it and go deeper", "I told him save it and go deeper"],
+    ["Save this as a note: I dreamed of a river beside my gran's house.", "I dreamed of a river beside my gran's house."],
+    ["Save this, please: I dreamed of a river", "I dreamed of a river"],
+    ["Save a note saying I dreamed of a river", "I dreamed of a river"],
+    ["Add to my journal that I dreamed of a river", "I dreamed of a river"],
+    ["Make a note: I dreamed of a river beside my gran's house.", "I dreamed of a river beside my gran's house."],
+    ["Jot this down: river and snakes", "river and snakes"],
+    ["Ja save this: river", "river"],
+    ["Pls save this: river", "river"],
+    ["I think you should save this: river", "river"],
+    ["Save the following: river and snakes", "river and snakes"],
+    ["I dreamed of a river. Save it for later.", "I dreamed of a river."],
+    ["I dreamed of a river and snakes so please save it", "I dreamed of a river and snakes"],
+    ["I dreamed of a river. Ja, please save it.", "I dreamed of a river."],
+    ["Save this and tell me what it means: I dreamed of a river", "I dreamed of a river"],
+    ["Save this dream I was in a river.", "I was in a river."],
+    ["Save my dream I was in a river", "I was in a river"],
+    ["Save this: - river\n- snakes", "- river\n- snakes"],
+    ["Save this: my gran said, come to the river", "my gran said, come to the river"],
+  ];
+  for (const [said, words] of saves) {
+    assert.equal(firstStep(said), `save: ${words}`, said);
+  }
+  // A bare "save it" keeps the dream told before, even one that began with a greeting.
+  assert.equal(firstStep("Save it please", ["Hello, I dreamed about my grandmother's car"]), "save: Hello, I dreamed about my grandmother's car");
+  assert.equal(firstStep("keep it", ["snakes, water", "what have I written?"]), "save: snakes, water");
+  assert.equal(firstStep("Save this dream please", ["a river dream"]), "save: a river dream");
+  // "thanks", "ok" or a question in between is not the dream: the dream is still what is kept.
+  for (const between of ["thanks", "ok", "Yes", "what does that mean?", "wow \u{1F64F}"]) {
+    for (const ask of ["save it", "Pls save it", "Make a note of it.", "Ja save it"]) {
+      assert.equal(firstStep(ask, ["I dreamed of a river and snakes.", between]), "save: I dreamed of a river and snakes.", `${between} / ${ask}`);
+    }
+  }
+  assert.equal(firstStep("save it", ["thanks"]), "says");
+  // A second request after "save it" is not the note, and "this one" is not a note either.
+  for (const said of ["save it, then show my journal", "Save this and show me my journal", "save it and go deeper", "Save this one", "Save that one"]) {
+    assert.equal(firstStep(said, ["I dreamed of a river"]), "save: I dreamed of a river", said);
+  }
+});
+
+test("a deeper reading, the journal and the count are opened only by a request", () => {
+  const deeper = [
+    "I would like a deeper reading.",
+    "a deeper reading",
+    "deeper reading please",
+    "Can I have a deeper reading?",
+    "Give me a deeper reading",
+    "I want a full interpretation",
+    "Can you go deeper?",
+    "Let's dig deeper",
+    "Take me to amaphupho.co.za",
+    "carry on at amaphupho.co.za",
+    "Yes, a deeper reading please",
+    "Ask amaphupho for a deeper reading",
+    "I dreamed of a river. Can I have a deeper reading?",
+    "I dreamed of a river. I would like a deeper reading. Thanks!",
+    "I dreamed a river and I'd like a deeper reading please",
+    "I dreamed of a snake, give me a deeper reading",
+    "What is the deeper meaning?",
+    "a deeper meaning of my river dream please",
+    "Hmm, I want a deeper reading",
+    "I think I want a deeper reading",
+    "a deeper reading of my dream please",
+  ];
+  for (const said of deeper) assert.equal(firstStep(said), "deeper reading", said);
+  for (const said of ["what have I written?", "Show me my journal", "List my notes", "Can I see my notes?", "What's in my journal?", "my journal", "Do I have any notes?"]) {
+    assert.equal(firstStep(said), "list", said);
+  }
+  for (const said of ["which symbols keep coming back?", "What symbols come up most often?", "any patterns in my journal?", "Snakes in the house. Which symbol keeps coming back?", "count the symbols", "show me my dream patterns"]) {
+    assert.equal(firstStep(said), "patterns", said);
+  }
+  // Asking what a deeper reading is does not open one.
+  for (const said of ["hello", "Good morning", "what can you do?", "I dreamed about my grandmother's car", "What is a deeper reading?", "Do you do a deeper reading?"]) {
+    assert.equal(firstStep(said), "says", said);
+  }
+});
+
+test("odd answers still give a true, plain reply", () => {
+  // The dictionary is not on offer: the reply does not claim that no symbol was found.
+  const messages = [{ role: "system", content: "rules" }, { role: "user", content: "I dreamed of a river" }];
+  const without = planReply({ messages, tools: [tool(KEEPER), tool(HANDOFF)] });
+  assert.deepEqual(without.toolCalls, []);
+  assertPlain(without.content);
+  assert.match(without.content, /river/);
+  assert.match(without.content, /nothing was sent/);
+  assert.doesNotMatch(without.content, /did not find/);
+
+  // An answer that is not words (the text "null", a number, a list) never reaches the visitor.
+  for (const odd of ["null", "42", "[1,2]", JSON.stringify({ cruse: 1 })]) {
+    const page = runAgent(FRONT, "what have I written?", () => odd);
+    assertPlain(page.answer);
+    assert.match(page.answer, /could not be read/);
+  }
+
+  // Broken data, the demo text or the bare word "null" from the journal keeper is not shown.
+  for (const odd of ['{"cruse":1,"text":"Snakes mean change.', envelope("(mock summary) I called every tool."), envelope("null"), envelope("undefined")]) {
+    const page = runAgent(FRONT, "what have I written?", () => odd);
+    assertPlain(page.answer);
+    assert.match(page.answer, /could not be read/);
+  }
+  const broken = runAgent(FRONT, "snakes", () => '{"cruse":1,"text":"Snakes mean change.');
+  assertPlain(broken.answer);
+  assert.match(broken.answer, /could not be reached/);
+
+  // Results with parts missing or of the wrong kind give plain words, never a crash.
+  const wrap = (result) => JSON.stringify({ action: "x", requestId: "test:0", status: "succeeded", result });
+  const keeperSays = (ask, result) => runAgent(KEEPER_TOOLS, ask, () => wrap(result)).answer;
+  const oddResults = [
+    ["List the notes in the journal.", { entries: [null, 7, {}, { symbols: "river" }, { title: "Mine", excerpt: "A river.", symbols: "river", date: 5 }] }],
+    ["List the notes in the journal.", { entries: "none" }],
+    ["Count the symbols that come back in the journal.", { patterns: [null, { name: "river" }, { name: {}, count: 2 }, { name: "water", count: "x" }, { name: "snakes", count: 2 }] }],
+    ["Save this note, using these exact words: a river", { ok: false, reason: { a: 1 } }],
+    ["Save this note, using these exact words: a river", { ok: true, where: "this browser only", entry: { symbols: "river" } }],
+  ];
+  for (const [ask, result] of oddResults) assertPlain(keeperSays(ask, result));
+  assert.match(keeperSays("Count the symbols that come back in the journal.", oddResults[2][1]), /\*\*snakes\*\*: 2 notes/);
+  for (const result of [{ ok: true, readings: [null] }, { ok: true, readings: [{}] }, { ok: true, readings: [{ symbol: "river", reading: "Change.", names: "str", curatedReading: 5 }], attribution: {}, attributionUrl: 5 }]) {
+    assertPlain(runAgent(READER, "river", () => wrap(result)).answer);
+  }
+  // A dictionary answer that came without a request names no symbols, and says no odd line.
+  const stray = planReply({ messages: [{ role: "user", content: "x" }, { role: "tool", name: DICTIONARY, content: envelope("A short reading.") }], tools: FRONT });
+  assert.equal(stray.content, "A short reading.");
+  // Calls in a shape the runtime never sends do not throw.
+  assert.equal(planReply(null), null);
+  assert.equal(planReply({ messages: [], tools: 5 }), null);
+  assert.ok(planReply({ messages: [{ role: "user", content: [{ text: { a: 1 } }, "save this: river"] }], tools: FRONT }));
+  assert.deepEqual(tidyDictionaryCall({ toolCalls: 5 }), { toolCalls: 5 });
+  // A long note's title is cut between characters, never through an emoji.
+  const emoji = runKeeper(`Save this note, using these exact words: ${"a".repeat(39)}\u{1F600} and more words`);
+  assert.doesNotMatch(listJournal({}).entries[0].title, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  assertPlain(emoji.answer);
+
+  // A dictionary site that still runs the old code answers with the runtime's demo text.
+  const stale = runAgent(FRONT, "snakes", () => envelope("(mock summary) I called every tool."));
+  assertPlain(stale.answer);
+  assert.match(stale.answer, /did not give a reading/);
+});
+
+test("a very long or odd message is still read quickly", () => {
+  const long = `${"I walked by the river and please can you save the deeper meaning of my notes, ".repeat(700)}save it`;
+  const odd = ["", "   ", "\n\n", ". please ".repeat(3000), "and please ".repeat(3000), "show me me me ".repeat(3000), "\u{1F64F}".repeat(2000), long, long.toUpperCase(),
+    "save it, ".repeat(5000), "which ".repeat(10000), "can you ".repeat(10000), "a deeper reading ".repeat(5000), "river ".repeat(10000), "I want to ".repeat(8000), " ".repeat(50000)];
+  const started = performance.now();
+  for (const said of odd) {
+    const reply = planReply({ messages: [{ role: "user", content: said }], tools: FRONT });
+    assert.ok(reply);
+  }
+  assert.ok(performance.now() - started < 2000, "reading took too long");
+  // A request at the very end of a long dream is still heard.
+  const dream = `${"I walked by the river and saw snakes in the water. ".repeat(40)}`;
+  assert.equal(firstStep(`${dream}Can I have a deeper reading?`), "deeper reading");
+  assert.equal(firstStep(`${dream}Save it.`).startsWith("save: I walked by the river"), true);
+});
+
 test("this file needs no runtime and holds to the copy rules", () => {
-  const source = fs.readFileSync(path.join(here, "normal-mode.js"), "utf8");
+  const source = fs.readFileSync(path.join(here, "../public/agentic/normal-mode.js"), "utf8");
   assert.match(source, /SPDX-License-Identifier: Apache-2\.0/);
   assert.equal(source.includes("runtime/"), false);
   assert.doesNotMatch(source, /[–—]/);

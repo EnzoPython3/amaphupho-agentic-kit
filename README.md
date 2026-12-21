@@ -12,7 +12,7 @@ The browser runtime is published upstream, under Apache-2.0, at [cognizant-ai-la
 
 The app site opens on the dream assistant. The visitor types a dream, or a few symbols, and gets a short sourced reading.
 
-- An explicit consent card appears before the assistant contacts the dream symbol dictionary, which is a second site.
+- An explicit consent card appears before the assistant contacts the dream symbol dictionary, which is a second site. The card appears every time: the page does not keep an earlier yes, and it hides the runtime's "Always allow" button.
 - Only symbol names, never the raw dream, are sent across origins. The page checks this in code before the card appears.
 - The private journal is optional and sits lower on the page. It stays in the visitor's browser (`localStorage`). Saving a note asks for nothing and sends nothing.
 - A deeper reading happens on amaphupho.co.za. When the visitor asks for one, the page asks first, then opens amaphupho.co.za in a new tab. Nothing is sent with it.
@@ -40,7 +40,7 @@ With no key, the starter kit's runtime answers with a demo that calls every tool
 
 - It reads the visitor's last message and picks at most one tool.
 - It finds the symbol names in the message and gives the dictionary those names only.
-- It saves a note only when asked, and opens the deeper reading only when asked.
+- It saves a note only when asked, and opens the deeper reading only when asked. A request must open a sentence the way a request does, such as "save this: ..." or "can I have a deeper reading?". A dream that only holds words such as "save it" or "deeper" is read as a dream. `agentic/normal-mode.test.mjs` lists the sentences that are checked.
 - It writes a plain reply. No AI model is used, so nothing typed goes to an AI provider.
 
 With a key, the visitor's AI model writes the replies, and what the visitor types goes to that provider. One step still runs here: a request to the dictionary is cut down to the symbol names in it. The key is saved in the visitor's browser and goes only to the AI provider they pick.
@@ -68,6 +68,8 @@ node scripts/fetch-runtime.mjs
 The pin is `02f289a73da34ddc8531c405af547fb9a9dff85c` in `scripts/fetch-runtime.mjs`. Do not edit the copied files.
 
 ## Hosting the two Netlify sites
+
+Deploy the two sites together. This version uses a newer runtime, in which the dictionary's reader agent must list its lookup tool. An app on this version that asks a dictionary site still on the old version gets no reading, and tells the visitor to try again later.
 
 The live sites are:
 

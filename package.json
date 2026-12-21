@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "node --test public/agentic/symbol-names-gate/*.test.mjs agentic/network.test.mjs agentic/pages.test.mjs public/agentic/site-actions.test.mjs public/agentic/normal-mode.test.mjs agentic-peers/dream-symbol-lexicon/lexicon.test.mjs",
+    "test": "node --test agentic/*.test.mjs agentic-peers/dream-symbol-lexicon/lexicon.test.mjs",
     "runtime:fetch": "node scripts/fetch-runtime.mjs",
     "serve:public": "node scripts/serve-public.mjs --root public --port 8080",
     "serve:peer": "node scripts/serve-peer.mjs --root agentic-peers/dream-symbol-lexicon --port 8081",

@@ -32,7 +32,8 @@ export function confirmDeeperReading(visitorWords) {
     heading.autofocus = true;
     dialog.setAttribute("aria-labelledby", heading.id);
 
-    const asked = line("p", "You asked: ", "confirm-asked");
+    // With a key, the AI model writes these words, so they are not called the visitor's own.
+    const asked = line("p", "Your request, as the assistant understood it: ", "confirm-asked");
     asked.append(line("span", String(visitorWords || "a deeper reading"), "confirm-words"));
 
     const open = line("a", "Open amaphupho.co.za", "btn");
@@ -55,6 +56,10 @@ export function confirmDeeperReading(visitorWords) {
     };
     // The link's own default opens the tab. Wait a moment so the press is not lost.
     open.addEventListener("click", () => setTimeout(() => finish(true), 0));
+    // A middle click opens the tab too, and sends no "click".
+    open.addEventListener("auxclick", (event) => {
+      if (event.button === 1) setTimeout(() => finish(true), 0);
+    });
     no.addEventListener("click", () => finish(false));
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
@@ -81,7 +86,7 @@ export function confirmDeeperReading(visitorWords) {
  */
 function installConfirmDialog() {
   const engine = window.__nsweb?.engine;
-  if (!engine) return;
+  if (!engine) return false;
   const runtimeBox = engine.onActionConfirm;
   engine.onActionConfirm = async (items) => {
     const list = Array.isArray(items) ? items : [];
@@ -90,24 +95,48 @@ function installConfirmDialog() {
     }
     return typeof runtimeBox === "function" ? runtimeBox(items) : false;
   };
+  return true;
 }
 
 /**
  * Let only symbol names go to the dream symbol dictionary, with a key or without one. A
- * request that is anything else is stopped before the card, so nothing is sent.
+ * request that is anything else is stopped before the card, so nothing is sent. The card is
+ * shown every time: an earlier "yes" is not kept, so the page's promise that a card asks
+ * first stays true for the whole visit.
+ *
+ * :return: true when the guard is in place.
  */
 function installDictionaryGuard() {
   const engine = window.__nsweb?.engine;
-  if (!engine || engine.requestConsent?.namesOnly) return;
+  if (!engine || typeof engine.requestConsent !== "function") return false;
+  if (engine.requestConsent.namesOnly) return true;
   const ask = engine.requestConsent.bind(engine);
   const guarded = async (info, composition) => {
-    if (info?.kind === "network" && !mayAskDictionary(info.requestText).ok) {
-      throw new Error("Only symbol names, separated by commas, may go to the dream symbol dictionary. Nothing was sent.");
+    if (info?.kind === "network") {
+      if (!mayAskDictionary(info.requestText).ok) {
+        throw new Error("Only symbol names, separated by commas, may go to the dream symbol dictionary. Nothing was sent.");
+      }
+      engine.consent?.delete?.(info.peerOrigin);
     }
     return ask(info, composition);
   };
   guarded.namesOnly = true;
   engine.requestConsent = guarded;
+  return true;
+}
+
+/** Stop the chat when its safety checks could not be put in place. */
+function lockChat() {
+  for (const el of document.querySelectorAll("#agent-app #ns-input, #agent-app #ns-send")) {
+    el.disabled = true;
+  }
+  document.querySelector('#agent-app [data-ns-slot="chat"]')?.setAttribute("inert", "");
+  const pill = document.querySelector("#mode-pill");
+  if (pill) {
+    pill.textContent = "The assistant could not load";
+    pill.classList.add("problem");
+  }
+  setText(document.querySelector("#mode-line"), "Reload the page to try again. The private journal on this page still works.");
 }
 
 const HELLO_NORMAL = "Tell me a dream, or a few symbols such as snakes, water. I ask the dream symbol dictionary about the symbols it knows. Only their names are sent, and only after you agree.";
@@ -120,6 +149,11 @@ const MODES = {
   },
   key: {
     line: "What you type here, and journal notes the assistant reads, go to your AI provider. Only symbol names go to the dream symbol dictionary, after you agree.",
+  },
+  site: {
+    pill: "An AI model is on",
+    line: "What you type here, and journal notes the assistant reads, go to an AI provider. Only symbol names go to the dream symbol dictionary, after you agree.",
+    state: "This site pays for the AI model. No key is needed.",
   },
   nokey: {
     pill: "No key yet",
@@ -152,7 +186,12 @@ const STATUS_WORDS = [
   [/^Dream Symbol Lexicon/, "The dream symbol dictionary"],
   [/Dream Symbol Lexicon/, "the dream symbol dictionary"],
 ];
-const ROLE_WORDS = { "your concierge": "your dream assistant", "partner network": "a separate website" };
+const ROLE_WORDS = {
+  "your concierge": "your dream assistant",
+  "partner network": "a separate website",
+  "linked partner network": "a separate website",
+  "hosted MCP server": "a tool on another website",
+};
 
 /** A runtime status line in this site's words. A line it does not know is left as it is. */
 export function plainStatus(text) {
@@ -170,12 +209,13 @@ function setText(el, text) {
  * storage, and the key itself is never looked at.
  *
  * :param root: The assistant's root element.
- * :return: { kind: "normal" | "key" | "nokey", detail }.
+ * :return: { kind: "normal" | "key" | "nokey" | "site", detail }.
  */
 function currentMode(root) {
   const text = root.querySelector("#ns-in-use")?.textContent || "";
   if (!text || /demo mock|Normal mode/.test(text)) return { kind: "normal", detail: "" };
   if (/no key yet/.test(text)) return { kind: "nokey", detail: "" };
+  if (/paid for by this site/.test(text)) return { kind: "site", detail: "" };
   return { kind: "key", detail: text.replace(/^In use:\s*/, "") };
 }
 
@@ -220,6 +260,12 @@ function polishAssistantChrome() {
   for (const el of root.querySelectorAll(".ns-arole")) {
     if (ROLE_WORDS[el.textContent]) el.textContent = ROLE_WORDS[el.textContent];
   }
+  // The runtime prints the other website's full address, which ends in a tool name. The
+  // site's own name is enough for a visitor.
+  for (const el of root.querySelectorAll(".ns-aaddr")) {
+    const text = el.textContent || "";
+    if (text.includes("/")) el.textContent = text.split("/")[0];
+  }
   const input = root.querySelector("#ns-input");
   if (input && !input.getAttribute("placeholder")?.includes("snakes")) {
     input.setAttribute("placeholder", "Type a dream, or a few symbols such as snakes, water");
@@ -250,8 +296,9 @@ export async function start() {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     });
-    installConfirmDialog();
-    installDictionaryGuard();
+    const asksFirst = installConfirmDialog();
+    const namesOnly = installDictionaryGuard();
+    if (!asksFirst || !namesOnly) throw new Error("The assistant's checks could not be put in place.");
     polishAssistantChrome();
     const root = document.querySelector("#agent-app");
     if (root) {
@@ -260,12 +307,8 @@ export async function start() {
     }
     bindSettingsButton();
   } catch (error) {
-    const pill = document.querySelector("#mode-pill");
-    if (pill) {
-      pill.textContent = "The assistant could not load";
-      pill.classList.add("problem");
-    }
-    setText(document.querySelector("#mode-line"), "Reload the page to try again. The private journal on this page still works.");
+    // Never leave a chat that works without its checks.
+    lockChat();
     console.error("Assistant startup failed", error);
   }
 }

@@ -84,6 +84,18 @@ export function extractSymbols(text) {
   return found;
 }
 
+/** Stored notes, made safe to read: a note that is not a note is dropped. */
+function tidyNotes(list) {
+  return list.filter((note) => note && typeof note === "object" && !Array.isArray(note)).map((note) => ({
+    id: String(note.id ?? ""),
+    ...(note.example ? { example: true } : {}),
+    title: String(note.title ?? "Dream note"),
+    date: String(note.date ?? ""),
+    excerpt: String(note.excerpt ?? ""),
+    symbols: Array.isArray(note.symbols) ? note.symbols.filter((name) => typeof name === "string") : [],
+  }));
+}
+
 function seed(store) {
   const seeded = cloneNotes(STARTER);
   try {
@@ -106,11 +118,13 @@ function readNotes() {
     if (!raw) return seed(store);
     try {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) return tidyNotes(parsed);
     } catch {
-      // Fall through and reseed.
+      // Not a list of notes: fall through.
     }
-    return seed(store);
+    // Something else is stored under this name. Show the examples. Reading never writes
+    // over it; it is replaced only when the visitor saves a note.
+    return cloneNotes(STARTER);
   }
   if (!memory.notes) memory.notes = cloneNotes(STARTER);
   return memory.notes;
@@ -196,7 +210,7 @@ export function saveJournalNote(args = {}) {
     saved: true,
     private: true,
     where: where === "browser" ? "this browser only" : "this tab only, until you close it",
-    sentAnywhere: false,
+    sentByThisAction: false,
     entry: {
       id: note.id,
       title: note.title,

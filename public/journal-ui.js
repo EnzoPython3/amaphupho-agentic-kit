@@ -100,13 +100,21 @@ function openForLinks() {
   window.addEventListener("hashchange", open);
   document.addEventListener("click", (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[href$="#journal"]') : null;
-    if (link) details.open = true;
+    if (!link) return;
+    details.open = true;
+    // The address may already end in #journal, and then the page does not move by itself.
+    requestAnimationFrame(() => details.scrollIntoView({ block: "start" }));
   });
   open();
 }
 
 if (typeof document !== "undefined") {
-  render();
+  try {
+    render();
+  } catch (error) {
+    // Stored notes this page cannot read must not stop the form from working.
+    console.error("The journal could not be drawn", error);
+  }
   bindForm();
   openForLinks();
   window.addEventListener("amaphupho:journal", render);

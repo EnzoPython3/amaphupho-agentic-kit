@@ -7,6 +7,7 @@
   --leaf: #314338;
   --leaf-soft: #dce6d8;
   --clay: #b5684a;
+  --clay-deep: #8f4a30;
   --card: #fffaf6;
   --line: #d9cbbd;
   --shadow: 0 18px 40px rgba(49, 67, 56, 0.08);
@@ -142,7 +143,7 @@ img { max-width: 100%; }
 .kicker {
   text-transform: lowercase;
   letter-spacing: 0.08em;
-  color: var(--clay);
+  color: var(--clay-deep);
   font-size: 0.82rem;
   margin: 0 0 0.35rem;
 }
@@ -246,6 +247,12 @@ textarea { min-height: 8rem; resize: vertical; }
 .journal-details > summary { cursor: pointer; display: grid; gap: 0.1rem; list-style-position: outside; }
 .journal-details > summary .journal-title { font-family: var(--serif); font-size: 1.35rem; font-weight: 600; }
 .journal-details[open] > summary { margin-bottom: 0.8rem; }
+/* A grid summary loses the browser's own arrow, so the title carries one. */
+.journal-details > summary .journal-title::before { content: "\25B8"; display: inline-block; margin-right: 0.45rem; color: var(--clay-deep); transition: transform 0.15s ease; }
+.journal-details[open] > summary .journal-title::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .journal-details > summary .journal-title::before { transition: none; } }
+/* The card asks every time on this site, so "Always allow" would promise what it does not do. */
+#agent-app .ns-consent-actions button[data-d="always"] { display: none; }
 .note .example-tag {
   display: inline-block;
   margin-left: 0.5rem;
