@@ -200,6 +200,75 @@ export function plainStatus(text) {
   return out;
 }
 
+const BADGE_WORDS = {
+  normal: {
+    text: "Normal mode",
+    title: "Works without a key. Open AI model settings to connect Otari or another provider.",
+  },
+  untested: {
+    text: "Key saved. It is checked on your first message.",
+    title: "The key is checked when you send your first message.",
+  },
+  working: {
+    text: "Your AI model is answering",
+    title: "The AI model answered your last message, so the key works.",
+  },
+  nokey: {
+    text: "No key yet",
+    title: "Open AI model settings to add a key, or to connect Otari or OpenRouter.",
+  },
+  failed: {
+    text: "The AI model did not answer",
+    title: "Your last message did not get an answer. Check the key in AI model settings.",
+  },
+};
+
+/**
+ * The runtime's small model label, in this site's words. It must give the same answer for its
+ * own output, because the page watcher runs again after every rewrite. The text is read first,
+ * then the class, since the runtime writes both together on each model reply.
+ *
+ * :param className: The label's class list as text.
+ * :param text: The label's text.
+ * :return: { text, title, state } where state is normal, untested, working, nokey or failed.
+ */
+export function plainBadge(className, text) {
+  const said = String(text || "").trim();
+  const own = Object.keys(BADGE_WORDS).find((state) => BADGE_WORDS[state].text === said);
+  let state = own;
+  if (!state) {
+    if (/^API key required/i.test(said)) state = "nokey";
+    else if (/LLM (ROUTING )?ERROR/i.test(said)) state = "failed";
+    else if (/awaiting verification/i.test(said)) state = "untested";
+    else if (/real LLM|LLM active/i.test(said)) state = "working";
+    else if (/MOCK LLM/i.test(said)) state = "normal";
+  }
+  if (!state) {
+    const classes = String(className || "").split(/\s+/);
+    if (classes.includes("error")) state = "failed";
+    else if (classes.includes("real")) state = "working";
+    else if (classes.includes("pending")) state = "untested";
+    else state = "normal";
+  }
+  return { ...BADGE_WORDS[state], state };
+}
+
+/**
+ * What the pill and the key help line say, given the mode and how the model label reads.
+ *
+ * :param modeKind: "normal", "key", "nokey" or "site".
+ * :param badgeState: The state from plainBadge, or empty when there is no label yet.
+ * :return: { pill, note, problem } for a saved key, or null for any other mode.
+ */
+export function pillFor(modeKind, badgeState) {
+  if (modeKind !== "key") return null;
+  if (badgeState === "working") return { pill: "Your key is on", note: "", problem: false };
+  if (badgeState === "failed") {
+    return { pill: "Your key did not work", note: "Check it in AI model settings.", problem: true };
+  }
+  return { pill: "Your key is saved", note: "It is checked when you send your first message.", problem: false };
+}
+
 function setText(el, text) {
   if (el && el.textContent !== text) el.textContent = text;
 }
@@ -220,19 +289,23 @@ function currentMode(root) {
 }
 
 /** Show the mode above the chat and beside the key help. */
-function showMode(root) {
+function showMode(root, badgeState) {
   const mode = currentMode(root);
   const words = MODES[mode.kind];
+  const keyed = pillFor(mode.kind, badgeState);
   const pill = document.querySelector("#mode-pill");
-  setText(pill, mode.kind === "key" ? "Your key is on" : words.pill);
+  setText(pill, keyed ? keyed.pill : words.pill);
   if (pill) {
     pill.classList.toggle("key-on", mode.kind === "key");
-    pill.classList.toggle("problem", mode.kind === "nokey");
+    pill.classList.toggle("problem", mode.kind === "nokey" || Boolean(keyed?.problem));
   }
   setText(document.querySelector("#mode-line"), words.line);
   const row = document.querySelector("#assistant-status");
   if (row && row.dataset.mode !== mode.kind) row.dataset.mode = mode.kind;
-  setText(document.querySelector("#key-state"), mode.kind === "key" ? `Your key is on: ${mode.detail}.` : words.state);
+  const keyState = keyed
+    ? `${keyed.pill}: ${mode.detail}.${keyed.note ? ` ${keyed.note}` : ""}`
+    : words.state;
+  setText(document.querySelector("#key-state"), keyState);
   return mode;
 }
 
@@ -243,12 +316,15 @@ function polishAssistantChrome() {
   if (inUse && inUse.textContent === "In use: the demo mock, no real model") {
     inUse.textContent = "In use: Normal mode, no key needed";
   }
-  const mode = showMode(root);
-  const badge = root.querySelector(".ns-llmbadge.mock");
-  if (badge && badge.textContent !== "Normal mode") {
-    badge.textContent = "Normal mode";
-    badge.title = "Works without a key. Open AI model settings to connect Otari or another provider.";
-    badge.classList.add("normal");
+  const badge = root.querySelector(".ns-llmbadge");
+  // Read the runtime's words before they are rewritten, so the pill agrees with the label.
+  const plain = badge ? plainBadge(badge.className, badge.textContent) : null;
+  const mode = showMode(root, plain?.state);
+  if (badge && plain) {
+    setText(badge, plain.text);
+    if (badge.title !== plain.title) badge.title = plain.title;
+    if (badge.dataset.state !== plain.state) badge.dataset.state = plain.state;
+    if (plain.state === "normal" && !badge.classList.contains("normal")) badge.classList.add("normal");
   }
   const first = root.querySelector(".ns-msg.bot");
   if (first && /web of agents in action/i.test(first.textContent || "")) {

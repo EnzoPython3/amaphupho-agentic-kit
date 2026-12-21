@@ -288,6 +288,25 @@ textarea { min-height: 8rem; resize: vertical; }
   border: 1px solid #8aa084;
   font-weight: 600;
 }
+#agent-app .ns-llmbadge[data-state="untested"] {
+  background: #f3e2d6;
+  color: #7a3f27;
+  border: 1px solid #d9b9a3;
+  font-weight: 600;
+}
+#agent-app .ns-llmbadge[data-state="working"] {
+  background: var(--leaf-soft);
+  color: var(--leaf);
+  border: 1px solid #8aa084;
+  font-weight: 600;
+}
+#agent-app .ns-llmbadge[data-state="nokey"],
+#agent-app .ns-llmbadge[data-state="failed"] {
+  background: #f6dcd6;
+  color: #7d2a1c;
+  border: 1px solid #d9a79d;
+  font-weight: 600;
+}
 #agent-app .ns-devtoggle { opacity: 0.55; }
 /* Sized to the window, so the message box shows without scrolling. */
 #agent-app.ns-composed-app [data-ns-slot="chat"] { min-height: 15rem; height: clamp(15rem, calc(100vh - 18.5rem), 34rem); height: clamp(15rem, calc(100svh - 18.5rem), 34rem); }
