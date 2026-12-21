@@ -376,6 +376,13 @@ textarea { min-height: 8rem; resize: vertical; }
   /* On a small phone the short line above already says it; the room goes to the chat. */
   #assistant-status[data-mode="normal"] #mode-line { display: none; }
   .assistant-hero h1 { font-size: 1.45rem; }
+  /* Touch targets of about 40px or more on a phone. */
+  .hero-actions .btn { display: inline-flex; align-items: center; min-height: 40px; }
+  #agent-app .dev-back { min-height: 44px; }
+  /* The Developer button stays small to the eye; its touch area reaches 44px without moving the chat. */
+  #agent-app .ns-devtoggle { position: relative; }
+  #agent-app .ns-devtoggle::after { content: ""; position: absolute; inset: -10px 0; }
+  .footer-links a { display: inline-flex; align-items: center; min-height: 40px; }
 }
 
 /* The one question this page asks: before amaphupho.co.za opens in a new tab. */
