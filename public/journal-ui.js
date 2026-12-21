@@ -60,7 +60,7 @@ function render() {
     const parts = [];
     if (own) parts.push(`${own} ${own === 1 ? "note" : "notes"} of your own`);
     if (examples) parts.push(`${examples} example ${examples === 1 ? "note" : "notes"}`);
-    count.textContent = `${parts.length ? `${parts.join(" and ")}, kept` : "Notes are kept"} in this browser only. Open to read or add one.`;
+    count.textContent = `${parts.length ? `${parts.join(" and ")}, kept` : "Notes are kept"} in this browser only.`;
   }
 }
 
@@ -87,27 +87,6 @@ function bindForm() {
   });
 }
 
-/** A link to the journal opens it, since it waits folded on the page. */
-function openForLinks() {
-  const details = document.querySelector("#journal-details");
-  if (!details) return;
-  const open = () => {
-    if (window.location.hash === "#journal") {
-      details.open = true;
-      details.scrollIntoView({ block: "start" });
-    }
-  };
-  window.addEventListener("hashchange", open);
-  document.addEventListener("click", (event) => {
-    const link = event.target instanceof Element ? event.target.closest('a[href$="#journal"]') : null;
-    if (!link) return;
-    details.open = true;
-    // The address may already end in #journal, and then the page does not move by itself.
-    requestAnimationFrame(() => details.scrollIntoView({ block: "start" }));
-  });
-  open();
-}
-
 if (typeof document !== "undefined") {
   try {
     render();
@@ -116,6 +95,5 @@ if (typeof document !== "undefined") {
     console.error("The journal could not be drawn", error);
   }
   bindForm();
-  openForLinks();
   window.addEventListener("amaphupho:journal", render);
 }

@@ -21,8 +21,8 @@
         <nav class="nav" aria-label="Site">
           <a href="/">Home</a>
           <a href="#assistant">Assistant</a>
-          <a href="#privacy">Privacy</a>
           <a href="#journal">Journal</a>
+          <a href="#privacy">Privacy</a>
         </nav>
       </header>
 
@@ -55,6 +55,34 @@
           </div>
         </section>
 
+        <section id="journal" aria-labelledby="journal-heading">
+          <div class="panel">
+            <p class="kicker">private journal</p>
+            <h2 id="journal-heading">Your private journal (optional)</h2>
+            <p class="muted" id="journal-count">Notes are kept in this browser only.</p>
+            <p class="muted">Three example notes are here so you can try the list and the symbol count. Save a note of your own and reload: it stays.</p>
+            <div class="journal-layout">
+              <form class="journal-card" id="journal-form">
+                <h3>Save a dream note</h3>
+                <label for="note-title">Title</label>
+                <input id="note-title" name="title" maxlength="80" placeholder="River beside the house">
+                <label for="note-text">What you remember</label>
+                <textarea id="note-text" name="dreamText" maxlength="500" required placeholder="A few words or a whole fragment is enough."></textarea>
+                <div class="form-actions">
+                  <button class="btn" type="submit">Save note</button>
+                </div>
+                <p class="status" id="journal-status" role="status"></p>
+              </form>
+              <div class="journal-card">
+                <h3>Your notes</h3>
+                <ul class="note-list" id="note-list"></ul>
+                <h3>Symbols that come back</h3>
+                <ul class="patterns" id="pattern-list"></ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section id="privacy" aria-labelledby="privacy-heading">
           <p class="kicker">how it stays private</p>
           <h2 id="privacy-heading">Three promises, kept in the open</h2>
@@ -81,36 +109,6 @@
               <li>For a deeper reading, ask for one. The page asks first, then opens amaphupho.co.za in a new tab. Nothing is sent with it.</li>
             </ol>
           </div>
-        </section>
-
-        <section id="journal" aria-labelledby="journal-heading">
-          <details class="panel journal-details" id="journal-details">
-            <summary>
-              <span class="kicker">private journal</span>
-              <span class="journal-title" id="journal-heading" role="heading" aria-level="2">Your private journal (optional)</span>
-              <span class="muted" id="journal-count">Notes kept in this browser only. Open to read or add one.</span>
-            </summary>
-            <p class="muted">Three example notes are here so you can try the list and the symbol count. Save a note of your own and reload: it stays.</p>
-            <div class="journal-layout">
-              <form class="journal-card" id="journal-form">
-                <h3>Save a dream note</h3>
-                <label for="note-title">Title</label>
-                <input id="note-title" name="title" maxlength="80" placeholder="River beside the house">
-                <label for="note-text">What you remember</label>
-                <textarea id="note-text" name="dreamText" maxlength="500" required placeholder="A few words or a whole fragment is enough."></textarea>
-                <div class="form-actions">
-                  <button class="btn" type="submit">Save note</button>
-                </div>
-                <p class="status" id="journal-status" role="status"></p>
-              </form>
-              <div class="journal-card">
-                <h3>Your notes</h3>
-                <ul class="note-list" id="note-list"></ul>
-                <h3>Symbols that come back</h3>
-                <ul class="patterns" id="pattern-list"></ul>
-              </div>
-            </div>
-          </details>
         </section>
       </main>
 

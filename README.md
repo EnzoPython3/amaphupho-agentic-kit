@@ -14,7 +14,7 @@ The app site opens on the dream assistant. The visitor types a dream, or a few s
 
 - An explicit consent card appears before the assistant contacts the dream symbol dictionary, which is a second site. The card appears every time: the page does not keep an earlier yes, and it hides the runtime's "Always allow" button.
 - Only symbol names, never the raw dream, are sent across origins. The page checks this in code before the card appears.
-- The private journal is optional and sits lower on the page. It stays in the visitor's browser (`localStorage`). Saving a note asks for nothing and sends nothing.
+- The private journal is optional. It is an open section directly below the assistant. It stays in the visitor's browser (`localStorage`). Saving a note asks for nothing and sends nothing.
 - A deeper reading happens on amaphupho.co.za. When the visitor asks for one, the page asks first, then opens amaphupho.co.za in a new tab. Nothing is sent with it.
 - **Normal mode** works with no API key. AI model settings stay available if a visitor wants to connect Otari or another provider.
 

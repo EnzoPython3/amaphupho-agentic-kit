@@ -43,7 +43,7 @@ test("the assistant comes first and is the only main heading", () => {
     assert.equal((html.match(/<h1\b/g) || []).length, 1);
     assert.match(html, /<h1 id="assistant-heading">Ask the amaphupho dream assistant<\/h1>/);
     const at = (id) => html.indexOf(`id="${id}"`);
-    assert.equal(at("assistant") < at("privacy") && at("privacy") < at("journal"), true);
+    assert.equal(at("assistant") < at("journal") && at("journal") < at("privacy"), true);
     assert.match(html, /<a class="skip" href="#assistant">/);
     assert.match(html, /<a href="#assistant">Assistant<\/a>/);
   }
@@ -71,15 +71,20 @@ test("the chat, the key help and the settings sit together, and the key help hol
   }
 });
 
-test("the journal is folded away, with every part it had before", () => {
+test("the journal is an open section under the assistant, with every part it had before", () => {
   for (const html of [home, assistantPage]) {
-    const journal = block(html, "journal-details", "details");
-    assert.doesNotMatch(journal.slice(0, journal.indexOf(">")), /\bopen\b/);
-    assert.match(journal, /Your private journal \(optional\)/);
-    for (const id of ["journal-form", "note-title", "note-text", "journal-status", "note-list", "pattern-list"]) {
+    const journal = block(html, "journal", "section");
+    assert.doesNotMatch(journal, /<details\b|<summary\b/);
+    assert.match(journal, /<h2 id="journal-heading">Your private journal \(optional\)<\/h2>/);
+    assert.match(journal, /aria-labelledby="journal-heading"/);
+    assert.doesNotMatch(visible(journal), /Open to read or add one/);
+    for (const id of ["journal-count", "journal-form", "note-title", "note-text", "journal-status", "note-list", "pattern-list"]) {
       assert.equal(journal.includes(`id="${id}"`), true, id);
     }
+    assert.match(html, /<a href="#assistant">Assistant<\/a>\s*<a href="#journal">Journal<\/a>\s*<a href="#privacy">Privacy<\/a>/);
   }
+  assert.doesNotMatch(read("public/journal-ui.js"), /openForLinks|journal-details|Open to read or add one/);
+  assert.doesNotMatch(read("public/site.css"), /journal-details/);
   for (const id of ["assistant-status", "mode-pill", "mode-line"]) assert.equal(home.includes(`id="${id}"`), true, id);
 });
 
