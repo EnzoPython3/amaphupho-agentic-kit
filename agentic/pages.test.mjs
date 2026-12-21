@@ -153,3 +153,14 @@ test("the updates form is a plain Netlify form that the assistant cannot reach",
   }
   assert.match(read("public/agentic/site.js"), /Nothing you type in the chat or journal leaves this browser, except symbol names after you agree on a card\./);
 });
+
+test("no cookies: the privacy line is on both pages and nothing in the code can set one", () => {
+  for (const html of [home, assistantPage]) {
+    assert.match(visible(block(html, "privacy", "section")), /No cookies and no tracking\. Your notes, and a key if you add one, are kept in this browser's own storage\./);
+  }
+  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "agentic-peers/dream-symbol-lexicon/site.js"];
+  for (const file of code) assert.doesNotMatch(read(file), /document\.cookie/, `${file} touches document.cookie`);
+  for (const file of ["netlify.toml", "agentic-peers/dream-symbol-lexicon/netlify.toml"]) {
+    assert.doesNotMatch(read(file), /set-cookie/i, `${file} sets a cookie`);
+  }
+});
