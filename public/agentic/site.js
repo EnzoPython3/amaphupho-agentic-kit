@@ -3,6 +3,7 @@
 // The runtime folder is copied by scripts/fetch-runtime.mjs and is not edited here.
 
 import { DEEPER_READING_URL } from "./site-actions.js";
+import { installNormalMode, mayAskDictionary } from "./normal-mode.js";
 
 const DEEPER_READING_ACTION = "ask_amaphupho_for_deeper_reading";
 
@@ -91,6 +92,24 @@ function installConfirmDialog() {
   };
 }
 
+/**
+ * Let only symbol names go to the dream symbol dictionary, with a key or without one. A
+ * request that is anything else is stopped before the card, so nothing is sent.
+ */
+function installDictionaryGuard() {
+  const engine = window.__nsweb?.engine;
+  if (!engine || engine.requestConsent?.namesOnly) return;
+  const ask = engine.requestConsent.bind(engine);
+  const guarded = async (info, composition) => {
+    if (info?.kind === "network" && !mayAskDictionary(info.requestText).ok) {
+      throw new Error("Only symbol names, separated by commas, may go to the dream symbol dictionary. Nothing was sent.");
+    }
+    return ask(info, composition);
+  };
+  guarded.namesOnly = true;
+  engine.requestConsent = guarded;
+}
+
 function polishAssistantChrome() {
   const root = document.querySelector("#agent-app");
   if (!root) return;
@@ -104,6 +123,10 @@ function polishAssistantChrome() {
   if (first && /web of agents in action/i.test(first.textContent || "")) {
     first.textContent = "Normal mode is ready. Ask what you have written, save a note, count symbols that return, or ask for a reading with names such as snakes, water.";
   }
+  const inUse = root.querySelector("#ns-in-use");
+  if (inUse && inUse.textContent === "In use: the demo mock, no real model") {
+    inUse.textContent = "In use: Normal mode, no key needed";
+  }
   const input = root.querySelector("#ns-input");
   if (input && !input.getAttribute("placeholder")?.includes("snakes")) {
     input.setAttribute("placeholder", "Ask about your journal, or name symbols such as snakes, water");
@@ -114,12 +137,16 @@ export async function start() {
   const status = document.querySelector("#assistant-status");
   const siteBase = new URL("./", import.meta.url).href;
   try {
+    // Normal mode goes in before the assistant starts, so the first reply is already clean.
+    const { LlmClient } = await import("./runtime/llm.js");
+    installNormalMode(LlmClient);
     const { boot } = await import("./runtime/index.js");
     await boot("#agent-app", {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     });
     installConfirmDialog();
+    installDictionaryGuard();
     polishAssistantChrome();
     const root = document.querySelector("#agent-app");
     if (root) {

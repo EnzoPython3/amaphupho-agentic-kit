@@ -2,6 +2,9 @@
 // Serve the public/ folder with the same header result as netlify.toml.
 // On Netlify, a /* header stays on the bridge, so the edge function drops
 // X-Frame-Options there. This server sends that finished result directly.
+//
+// For testing both sites on one computer, add --peer-origin http://localhost:8081. The
+// page is then served as if the dictionary lived there. No file on disk is changed.
 
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
@@ -104,13 +107,26 @@ async function fileFor(root, urlPath) {
   return null;
 }
 
-export function startServer(root, port) {
+const SWAPPED = new Set([".html", ".js", ".json", ".hocon"]);
+
+/**
+ * Start the server.
+ *
+ * :param root: The folder to serve.
+ * :param port: The port to listen on.
+ * :param swap: For local testing only: { from, to }, the dictionary's published origin
+ *     and the local one to serve in its place. Leave out to serve the files as they are.
+ * :return: A promise of the listening server.
+ */
+export function startServer(root, port, swap = null) {
+  const swapped = (text) => (swap ? text.split(swap.from).join(swap.to) : text);
   const server = createServer(async (request, response) => {
     const urlPath = new URL(request.url || "/", "http://127.0.0.1").pathname;
     const file = await fileFor(root, urlPath);
     if (!file) {
       const fallback = await fileFor(root, "/404.html");
       const headers = headersFor(urlPath, fallback || ".txt");
+      headers["Content-Security-Policy"] = swapped(headers["Content-Security-Policy"]);
       response.writeHead(404, headers);
       if (request.method === "HEAD") {
         response.end("");
@@ -119,8 +135,12 @@ export function startServer(root, port) {
       response.end(fallback ? await readFile(fallback) : "Not found");
       return;
     }
-    const body = await readFile(file);
+    let body = await readFile(file);
+    if (swap && SWAPPED.has(path.extname(file).toLowerCase())) {
+      body = Buffer.from(swapped(body.toString("utf8")));
+    }
     const headers = headersFor(urlPath, file);
+    headers["Content-Security-Policy"] = swapped(headers["Content-Security-Policy"]);
     headers["Content-Length"] = Buffer.byteLength(body);
     response.writeHead(200, headers);
     response.end(request.method === "HEAD" ? "" : body);
@@ -134,7 +154,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   const argv = process.argv.slice(2);
   const root = path.resolve(option(argv, "--root", "public"));
   const port = Number(option(argv, "--port", "8080"));
-  const server = await startServer(root, port);
+  const local = option(argv, "--peer-origin", "");
+  let swap = null;
+  if (local) {
+    const published = JSON.parse(await readFile(path.resolve("peer-origin.json"), "utf8")).origin;
+    swap = { from: published, to: new URL(local).origin };
+  }
+  const server = await startServer(root, port, swap);
   const address = server.address();
   console.log(`Serving ${root} at http://127.0.0.1:${address.port}/`);
+  if (swap) console.log(`Local test: the dictionary is read from ${swap.to} in place of ${swap.from}.`);
 }

@@ -218,10 +218,13 @@ export function dreamPatterns() {
       counts.set(name, row);
     }
   }
+  const notes = readNotes();
   return {
     ok: true,
     saved: true,
     private: true,
+    notes: notes.length,
+    exampleNotes: notes.filter((note) => note.example).length,
     patterns: [...counts.values()],
   };
 }
