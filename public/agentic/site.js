@@ -110,9 +110,67 @@ function installDictionaryGuard() {
   engine.requestConsent = guarded;
 }
 
+const HELLO_NORMAL = "Tell me a dream, or a few symbols such as snakes, water. I ask the dream symbol dictionary about the symbols it knows. Only their names are sent, and only after you agree.";
+const HELLO_KEY = "Tell me a dream, or a few symbols such as snakes, water. Your AI model writes the replies. Only symbol names go to the dream symbol dictionary, and only after you agree.";
+const MODES = {
+  normal: {
+    pill: "Normal mode: no key needed",
+    line: "Nothing you type leaves this browser, except symbol names after you agree on a card.",
+    state: "No key is set. Normal mode needs none.",
+  },
+  key: {
+    line: "What you type here, and journal notes the assistant reads, go to your AI provider. Only symbol names go to the dream symbol dictionary, after you agree.",
+  },
+  nokey: {
+    pill: "No key yet",
+    line: "An AI provider is picked but it has no key. Open AI model settings below to add one.",
+    state: "No key is set yet for the AI provider you picked.",
+  },
+};
+
+function setText(el, text) {
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
+/**
+ * Say which mode the chat is in, from the runtime's own "In use" line. Nothing is read from
+ * storage, and the key itself is never looked at.
+ *
+ * :param root: The assistant's root element.
+ * :return: { kind: "normal" | "key" | "nokey", detail }.
+ */
+function currentMode(root) {
+  const text = root.querySelector("#ns-in-use")?.textContent || "";
+  if (!text || /demo mock|Normal mode/.test(text)) return { kind: "normal", detail: "" };
+  if (/no key yet/.test(text)) return { kind: "nokey", detail: "" };
+  return { kind: "key", detail: text.replace(/^In use:\s*/, "") };
+}
+
+/** Show the mode above the chat and beside the key help. */
+function showMode(root) {
+  const mode = currentMode(root);
+  const words = MODES[mode.kind];
+  const pill = document.querySelector("#mode-pill");
+  setText(pill, mode.kind === "key" ? "Your key is on" : words.pill);
+  if (pill) {
+    pill.classList.toggle("key-on", mode.kind === "key");
+    pill.classList.toggle("problem", mode.kind === "nokey");
+  }
+  setText(document.querySelector("#mode-line"), words.line);
+  const row = document.querySelector("#assistant-status");
+  if (row && row.dataset.mode !== mode.kind) row.dataset.mode = mode.kind;
+  setText(document.querySelector("#key-state"), mode.kind === "key" ? `Your key is on: ${mode.detail}.` : words.state);
+  return mode;
+}
+
 function polishAssistantChrome() {
   const root = document.querySelector("#agent-app");
   if (!root) return;
+  const inUse = root.querySelector("#ns-in-use");
+  if (inUse && inUse.textContent === "In use: the demo mock, no real model") {
+    inUse.textContent = "In use: Normal mode, no key needed";
+  }
+  const mode = showMode(root);
   const badge = root.querySelector(".ns-llmbadge.mock");
   if (badge && badge.textContent !== "Normal mode") {
     badge.textContent = "Normal mode";
@@ -121,20 +179,28 @@ function polishAssistantChrome() {
   }
   const first = root.querySelector(".ns-msg.bot");
   if (first && /web of agents in action/i.test(first.textContent || "")) {
-    first.textContent = "Normal mode is ready. Ask what you have written, save a note, count symbols that return, or ask for a reading with names such as snakes, water.";
-  }
-  const inUse = root.querySelector("#ns-in-use");
-  if (inUse && inUse.textContent === "In use: the demo mock, no real model") {
-    inUse.textContent = "In use: Normal mode, no key needed";
+    first.textContent = mode.kind === "key" ? HELLO_KEY : HELLO_NORMAL;
   }
   const input = root.querySelector("#ns-input");
   if (input && !input.getAttribute("placeholder")?.includes("snakes")) {
-    input.setAttribute("placeholder", "Ask about your journal, or name symbols such as snakes, water");
+    input.setAttribute("placeholder", "Type a dream, or a few symbols such as snakes, water");
   }
 }
 
+/** The help button opens the settings and puts the cursor in the key box. It saves nothing. */
+function bindSettingsButton() {
+  const button = document.querySelector("#open-settings");
+  const drawer = document.querySelector("#settings-details");
+  if (!button || !drawer) return;
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    drawer.open = true;
+    drawer.scrollIntoView({ block: "nearest" });
+    drawer.querySelector("#ns-key")?.focus();
+  });
+}
+
 export async function start() {
-  const status = document.querySelector("#assistant-status");
   const siteBase = new URL("./", import.meta.url).href;
   try {
     // Normal mode goes in before the assistant starts, so the first reply is already clean.
@@ -153,13 +219,14 @@ export async function start() {
       const observer = new MutationObserver(() => polishAssistantChrome());
       observer.observe(root, { childList: true, subtree: true, characterData: true });
     }
-    if (status) {
-      status.textContent = "Assistant connected in Normal mode. The journal stays in this browser.";
-    }
+    bindSettingsButton();
   } catch (error) {
-    if (status) {
-      status.textContent = "The assistant could not load. The journal on this page still works.";
+    const pill = document.querySelector("#mode-pill");
+    if (pill) {
+      pill.textContent = "The assistant could not load";
+      pill.classList.add("problem");
     }
+    setText(document.querySelector("#mode-line"), "Reload the page to try again. The private journal on this page still works.");
     console.error("Assistant startup failed", error);
   }
 }

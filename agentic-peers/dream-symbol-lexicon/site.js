@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Boots the lexicon assistant on this page. Other sites load bridge/action-bridge.html.
+// Boots the dictionary assistant on this page. Other sites load bridge/action-bridge.html.
 
 function polishAssistantChrome() {
   const root = document.querySelector("#agent-app");
@@ -31,7 +31,7 @@ export async function start() {
       const observer = new MutationObserver(() => polishAssistantChrome());
       observer.observe(root, { childList: true, subtree: true, characterData: true });
     }
-    if (status) status.textContent = "Assistant connected in Normal mode. This peer answers names only.";
+    if (status) status.textContent = "Assistant connected in Normal mode. This dictionary answers names only.";
   } catch (error) {
     if (status) status.textContent = "The assistant could not load. The symbol list above still works.";
     console.error("Assistant startup failed", error);

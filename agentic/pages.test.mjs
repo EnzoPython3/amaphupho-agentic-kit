@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+// The two pages, read as text. No browser needed.
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
+const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const home = read("public/index.html");
+const assistantPage = read("public/agentic/index.html");
+
+/** The words a visitor can see: tags, scripts and attributes taken out. */
+function visible(html) {
+  return html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+}
+
+/** One element's own markup, from its opening tag to the matching close of that tag name. */
+function block(html, id, tag) {
+  const start = html.indexOf(`id="${id}"`);
+  assert.notEqual(start, -1, id);
+  const open = html.lastIndexOf(`<${tag}`, start);
+  let depth = 0;
+  const pattern = new RegExp(`<${tag}\\b|</${tag}>`, "g");
+  pattern.lastIndex = open;
+  for (let match = pattern.exec(html); match; match = pattern.exec(html)) {
+    depth += match[0].startsWith("</") ? -1 : 1;
+    if (depth === 0) return html.slice(open, match.index + match[0].length);
+  }
+  throw new Error(`${id} is not closed`);
+}
+
+test("the two pages are the same page, apart from their paths and one link", () => {
+  const same = (html) => html
+    .split("\n")
+    .filter((line) => !/<link rel=|<script type="module"|<a href="\/">Home<\/a>|<a href="\/agentic\/">Assistant page<\/a>/.test(line))
+    .join("\n");
+  assert.equal(same(home), same(assistantPage));
+});
+
+test("the assistant comes first and is the only main heading", () => {
+  for (const html of [home, assistantPage]) {
+    assert.equal((html.match(/<h1\b/g) || []).length, 1);
+    assert.match(html, /<h1 id="assistant-heading">Ask the amaphupho dream assistant<\/h1>/);
+    const at = (id) => html.indexOf(`id="${id}"`);
+    assert.equal(at("assistant") < at("privacy") && at("privacy") < at("journal"), true);
+    assert.match(html, /<a class="skip" href="#assistant">/);
+    assert.match(html, /<a href="#assistant">Assistant<\/a>/);
+  }
+});
+
+test("the chat, the key help and the settings sit together, and the key help holds no input", () => {
+  for (const html of [home, assistantPage]) {
+    const app = block(html, "agent-app", "div");
+    for (const slot of ["header", "chat", "agents", "settings"]) {
+      assert.equal(app.includes(`data-ns-slot="${slot}"`), true, slot);
+    }
+    // The runtime adopts a settings slot only when its <details> is inside the assistant.
+    const drawer = block(app, "settings-details", "details");
+    assert.match(drawer, /<summary>AI model settings \(optional\)<\/summary>/);
+    assert.equal(drawer.includes('data-ns-slot="settings"'), true);
+    assert.doesNotMatch(drawer, /<details[^>]*\bopen\b/);
+
+    const help = block(app, "key-help", "div");
+    assert.doesNotMatch(help, /<(input|textarea|select|form)\b/);
+    assert.match(help, /saved in this browser only/);
+    assert.match(help, /goes only to the AI provider you pick/);
+    assert.match(help, /Connect with Otari/);
+    assert.match(help, /id="key-state"/);
+    assert.match(help, /id="open-settings"/);
+  }
+});
+
+test("the journal is folded away, with every part it had before", () => {
+  for (const html of [home, assistantPage]) {
+    const journal = block(html, "journal-details", "details");
+    assert.doesNotMatch(journal.slice(0, journal.indexOf(">")), /\bopen\b/);
+    assert.match(journal, /Your private journal \(optional\)/);
+    for (const id of ["journal-form", "note-title", "note-text", "journal-status", "note-list", "pattern-list"]) {
+      assert.equal(journal.includes(`id="${id}"`), true, id);
+    }
+  }
+  for (const id of ["assistant-status", "mode-pill", "mode-line"]) assert.equal(home.includes(`id="${id}"`), true, id);
+});
+
+test("the copy rules hold on every page and in the page code", () => {
+  const pages = ["public/index.html", "public/agentic/index.html", "public/404.html", "agentic-peers/dream-symbol-lexicon/index.html"];
+  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "agentic-peers/dream-symbol-lexicon/site.js"];
+  for (const file of [...pages, ...code]) {
+    const text = read(file);
+    assert.doesNotMatch(text, /[\u2013\u2014]/, `${file} has an em or en dash`);
+    assert.doesNotMatch(text, /Amaphupho/, `${file} writes amaphupho with a capital`);
+    assert.doesNotMatch(text, /limited mode/i, `${file} says limited mode`);
+  }
+  for (const file of pages) {
+    const words = visible(read(file));
+    assert.doesNotMatch(words, /lexicon/i, `${file} shows the word lexicon`);
+    assert.doesNotMatch(words, /\bpeer\b/i, `${file} shows the word peer`);
+  }
+});
+
+test("the 404 page points at the assistant", () => {
+  const missing = read("public/404.html");
+  assert.match(missing, /href="\/#assistant"/);
+  assert.equal((missing.match(/<h1\b/g) || []).length, 1);
+});
