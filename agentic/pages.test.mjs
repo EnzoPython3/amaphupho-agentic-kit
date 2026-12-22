@@ -293,7 +293,7 @@ test("Tell a dream moves the page to the chat and rings the message box, and the
   assert.match(js, /addEventListener\("scrollend", ring, \{ once: true \}\)/, "the ring waits until the page has arrived");
   const css = read("public/site.css");
   assert.match(css, /#agent-app \{ scroll-margin-top: [\d.]+rem; \}/);
-  assert.match(css, /\[data-ns-slot="chat"\] > \.ns-chat \{ background: #fff;[^}]*box-shadow: var\(--shadow\)/, "the chat is a white card");
+  assert.match(css, /\.chat-card \{[^}]*background: #fff;[^}]*box-shadow: var\(--shadow\)/, "the chat is a white card");
   const box = css.match(/#agent-app \.ns-inputbar input \{([^}]*)\}/);
   assert.ok(box, "the message box has its own rule");
   assert.match(box[1], /border: 2px solid var\(--leaf\)/);
@@ -325,4 +325,43 @@ test("the hero is a card of its own that fills most of the first screen, and the
   assert.ok(desk && Number(desk[1]) >= 6, "on a desktop the chat leaves 6rem for its own header, measured at 1512x860");
   const phone = css.match(/\[data-ns-slot="chat"\] \{ height: clamp\(15rem, calc\(100vh - ([\d.]+)rem\)/);
   assert.ok(phone && Number(phone[1]) >= 9, "on a phone the chat leaves 9rem for its own header, measured at 390x844 and 360x640");
+});
+
+test("the chat is one card with a green top bar, and both sites share the same look", () => {
+  const dictionaryPage = read("agentic-peers/dream-symbol-lexicon/index.html");
+  for (const html of [home, assistantPage, dictionaryPage]) {
+    const app = html.slice(html.indexOf('<div id="agent-app">'));
+    const card = app.match(/<div class="chat-card">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/);
+    assert.ok(card, "the chat card sits inside the assistant");
+    for (const slot of ["header", "chat", "agents"]) assert.ok(card[1].includes(`data-ns-slot="${slot}"`), `the ${slot} part is in the card`);
+    assert.ok(!card[1].includes('data-ns-slot="settings"'), "the settings stay outside the card");
+  }
+  const appCss = read("public/site.css");
+  const dictionaryCss = read("agentic-peers/dream-symbol-lexicon/assistant.css");
+  const shared = (css) => css.match(/\/\* chat-card:start[\s\S]*?\/\* chat-card:end \*\//)?.[0];
+  assert.ok(shared(appCss), "the app stylesheet has the chat card block");
+  assert.equal(shared(dictionaryCss), shared(appCss), "the dictionary has the same chat card lines as the app");
+  const block = shared(appCss);
+  // The green bar goes through the colour hooks the widget offers, so the runtime is never edited.
+  assert.match(block, /--ns-header-bg: var\(--green\);/);
+  assert.match(block, /--ns-header-fg: #fffaf6;/);
+  assert.match(block, /\.chat-card \{[^}]*overflow: hidden;[^}]*border-radius: var\(--round\)/);
+  for (const part of [".ns-header", ".ns-title", ".ns-devtoggle", ".ns-msg", ".ns-consent", ".ns-inputbar input", ".ns-inputbar button", ".ns-agents", ".ns-aname"]) {
+    assert.ok(block.includes(`#agent-app ${part}`) || block.includes(`.ns-anode ${part}`), `the block styles ${part}`);
+  }
+  assert.match(block, /\.ns-aname \{[^}]*white-space: normal/, "agent names wrap instead of being cut off");
+  assert.match(block, /\.ns-header button:focus-visible \{ outline: 3px solid #f0cdb8/, "buttons on the green bar show a clear ring");
+  // Both sites use the same colours, corners and green.
+  const tokens = (css) => Object.fromEntries([...css.match(/:root \{([\s\S]*?)\n\}/)[1].matchAll(/(--[a-z-]+): ([^;]+);/g)].map((m) => [m[1], m[2]]));
+  const appTokens = tokens(appCss);
+  const dictionaryTokens = tokens(read("agentic-peers/dream-symbol-lexicon/site.css"));
+  for (const name of ["--paper", "--paper-deep", "--ink", "--muted", "--leaf", "--clay", "--card", "--line", "--shadow", "--green", "--round", "--round-small", "--serif", "--sans"]) {
+    assert.ok(appTokens[name], `the app sets ${name}`);
+    assert.equal(dictionaryTokens[name], appTokens[name], `${name} is the same on both sites`);
+  }
+  for (const css of [appCss, read("agentic-peers/dream-symbol-lexicon/site.css")]) {
+    assert.match(css, /\.site-footer \{[^}]*background: var\(--green\)/, "the footer is the same green as the top");
+  }
+  // No file is loaded from outside for the look.
+  for (const css of [appCss, dictionaryCss, read("agentic-peers/dream-symbol-lexicon/site.css")]) assert.doesNotMatch(css, /@import|url\(/);
 });

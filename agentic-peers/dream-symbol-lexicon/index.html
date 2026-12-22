@@ -45,10 +45,12 @@
         <p class="muted">Normal mode works with no key. Optional: open AI model settings to connect Otari or another provider.</p>
         <p id="assistant-status" role="status">Connecting the assistant…</p>
         <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <div class="assistant-panels">
-            <div data-ns-slot="chat"></div>
-            <div data-ns-slot="agents"></div>
+          <div class="chat-card">
+            <div data-ns-slot="header"></div>
+            <div class="assistant-panels">
+              <div data-ns-slot="chat"></div>
+              <div data-ns-slot="agents"></div>
+            </div>
           </div>
           <div data-ns-slot="settings"></div>
         </div>

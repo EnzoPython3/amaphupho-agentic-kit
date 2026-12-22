@@ -44,10 +44,12 @@
             <span id="mode-line">One moment.</span>
           </p>
           <div id="agent-app">
-            <div data-ns-slot="header"></div>
-            <div class="assistant-panels">
-              <div data-ns-slot="chat"></div>
-              <div data-ns-slot="agents"></div>
+            <div class="chat-card">
+              <div data-ns-slot="header"></div>
+              <div class="assistant-panels">
+                <div data-ns-slot="chat"></div>
+                <div data-ns-slot="agents"></div>
+              </div>
             </div>
             <div class="key-help" id="key-help">
               <h2>Want an AI model to write the replies? (optional)</h2>
@@ -111,7 +113,7 @@
           <p class="privacy-note" id="no-cookies">No cookies and no tracking. Your notes, and a key if you add one, are kept in this browser's own storage.</p>
           <div class="panel visit">
             <h2>How a visit works</h2>
-            <ol class="steps">
+            <ol class="steps" role="list">
               <li>Type a dream, or a few symbols, in the assistant box.</li>
               <li>A card asks before the dream symbol dictionary is contacted. It shows the names that will be sent, such as <em>snakes, water</em>.</li>
               <li>Read the short notes that come back. Say <em>save it</em> to keep your words in your private journal.</li>
