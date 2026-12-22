@@ -505,8 +505,8 @@ function polishModal(root) {
 }
 
 /**
- * The Developer button says what it does and which way it is turned, and the technical panel
- * gets its own way back. Every write compares first, so the page watcher settles.
+ * The Developer button says what it does and which way it is turned. It is the one way back
+ * to the simple view. Every write compares first, so the page watcher settles.
  *
  * :param root: The assistant's root element.
  */
@@ -521,16 +521,6 @@ function polishDev(root) {
     "title",
     on ? "Hide the technical details and go back to the simple view" : "Show how the assistants work, step by step",
   );
-  const panel = root.querySelector(".ns-dev");
-  if (panel && !panel.querySelector("#dev-back")) {
-    const back = document.createElement("button");
-    back.type = "button";
-    back.id = "dev-back";
-    back.className = "dev-back";
-    back.textContent = "Back to the simple view";
-    back.addEventListener("click", () => root.querySelector("#ns-devtoggle")?.click());
-    panel.prepend(back);
-  }
 }
 
 /** Once the technical view is off, a reload should stay simple, so ?dev=1 leaves the address. */

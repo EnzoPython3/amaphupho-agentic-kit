@@ -377,22 +377,6 @@ textarea { min-height: 8rem; resize: vertical; }
 #agent-app .ns-tbox { display: flex; max-width: 100%; box-sizing: border-box; }
 #agent-app .ns-tbox > span:not(.ns-ticon):not(.ns-tdot) { min-width: 0; overflow-wrap: anywhere; }
 #agent-app .ns-row { overflow-wrap: anywhere; }
-#agent-app .dev-back {
-  flex: 1 1 100%;
-  align-self: flex-start;
-  margin: 0;
-  padding: 0.55rem 1rem;
-  border: 1px solid var(--leaf);
-  border-radius: 999px;
-  background: #fff;
-  color: var(--leaf);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-@media (max-width: 860px) {
-  #agent-app .dev-back { width: 100%; }
-}
 /* Sized to the window, so after "Tell a dream" the whole chat and its message box fit on screen. */
 #agent-app.ns-composed-app [data-ns-slot="chat"] { min-height: 15rem; height: clamp(15rem, calc(100vh - 6rem), 38rem); height: clamp(15rem, calc(100svh - 6rem), 38rem); }
 
@@ -613,7 +597,6 @@ textarea { min-height: 8rem; resize: vertical; }
   .assistant-hero h1 { font-size: 2rem; }
   /* Touch targets of about 40px or more on a phone. */
   .hero-actions .btn { display: inline-flex; align-items: center; min-height: 40px; }
-  #agent-app .dev-back { min-height: 44px; }
   .footer-links a { display: inline-flex; align-items: center; min-height: 40px; }
   .nav-code { min-height: 40px; }
 }
