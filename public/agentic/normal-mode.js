@@ -6,12 +6,14 @@
 // agents. It reads the visitor's last message, picks at most one tool, gives the dream
 // symbol dictionary symbol names only, and writes a plain reply. No AI model is used.
 //
-// With a key the AI model writes the replies. One thing still happens here: a request to
-// the dictionary is cut down to the symbol names in it before anything leaves the page.
+// With a key the AI model writes the replies. Two things still happen here: a request to the
+// dictionary is cut down to the symbol names in it before anything leaves the page, and a
+// deeper reading from amaphupho is shown word for word by this file, not by the AI model.
 //
 // The runtime files are not changed. installNormalMode wraps one method of its model client.
 
-import { DEEPER_READING_URL, SYMBOL_IDS, SYMBOL_WORDS, extractSymbols } from "./site-actions.js";
+import { MAX_DREAM, deeperReadingOpen } from "./amaphupho-account.js";
+import { SYMBOL_IDS, SYMBOL_WORDS, extractSymbols } from "./site-actions.js";
 import { checkSymbolNames } from "./symbol-names-gate/symbol-names-gate.js";
 
 export const KEEPER = "journal_keeper";
@@ -31,6 +33,16 @@ export const MAX_NAMES = 8;
 const ASK_LIST = "List the notes in the journal.";
 const ASK_PATTERNS = "Count the symbols that come back in the journal.";
 const ASK_SAVE = "Save this note, using these exact words: ";
+
+// Under a reading, the chat shows one button for a deeper reading, when that is switched on.
+// It is a link the page draws as a button. The page catches the press and opens its own box;
+// no new tab opens and nothing is sent by the press.
+export const DEEPER_NOTE = "For a deeper reading, sign in with your amaphupho account. You come straight back here, and this page asks before your dream is sent.";
+export const DEEPER_BUTTON = "[Get a deeper reading](https://agentic.amaphupho.co.za/#deeper-reading)";
+/** The words the page types into the chat after the visitor presses "Send my dream". */
+export const DEEPER_REQUEST = "Please get me a deeper reading of my dream from amaphupho.";
+export const READING_HEADING = "**Deeper reading from amaphupho**";
+export const NOT_OPEN = "A deeper reading with your amaphupho account is not open on this page yet. Nothing was sent.";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -411,16 +423,35 @@ function lastTold(earlier) {
   return "";
 }
 
+// The last dream the visitor told in this chat, for the box that asks before it is sent.
+let told = "";
+
+/** The last dream the visitor told in this chat, or "" when there is none yet. */
+export function lastDream() {
+  return told;
+}
+
+function rememberDream(turn) {
+  told = lastTold([...turn.earlier, turn.said]) || told;
+}
+
+/** The dream a typed request is about: the request's own words when they hold one, or the last dream told. */
+function dreamFor(turn) {
+  const said = turn.said;
+  const own = said !== DEEPER_REQUEST && (namesIn(said).length > 0 || said.length > 160);
+  return (own ? said : lastTold(turn.earlier)).slice(0, MAX_DREAM);
+}
+
 function help(greeting) {
   const names = joinWords(SYMBOL_IDS.map((name) => `**${name}**`));
-  const can = `You can also ask what is in your journal, ask me to save a note, or [get a deeper reading on amaphupho.co.za](${DEEPER_READING_URL}).`;
+  const can = "You can also ask what is in your journal, or ask me to save a note.";
   if (greeting) {
     return `Hello. I am the amaphupho dream assistant. Tell me a dream, or a few symbols, and I will ask the dream symbol dictionary about the ones it knows: ${names}.\n\n${can}`;
   }
   return `I can give a short reading for these symbols: ${names}.\n\nI did not find one of them in what you wrote, so nothing was sent anywhere. Tell me a dream or a few symbols that include one of them.\n\n${can}`;
 }
 
-function dictionaryAnswer(turn, result) {
+function dictionaryAnswer(turn, result, open) {
   const sentCall = turn.calls.find((made) => made?.function?.name === DICTIONARY);
   const sent = namesIn(parse(sentCall?.function?.arguments || "")?.request || "");
   const names = sent.length ? sent : namesIn(turn.said);
@@ -441,14 +472,13 @@ function dictionaryAnswer(turn, result) {
   // No names on record (an answer that came without a request): give the words alone.
   if (!names.length) return text;
   const stayed = onlyNames(turn.said) ? "" : " The rest of what you wrote stayed in this browser.";
-  const next = onlyNames(turn.said)
-    ? `[Get a deeper reading](${DEEPER_READING_URL}) to carry on at amaphupho.co.za.`
-    : `Say **save it** to keep your words in your private journal here, or [get a deeper reading](${DEEPER_READING_URL}) to carry on at amaphupho.co.za.`;
+  const next = onlyNames(turn.said) ? "" : " Say **save it** to keep your words in your private journal here.";
   return [
     `Here is what the dream symbol dictionary says about ${joinWords(names.map((name) => `**${name}**`))}.`,
     text,
     `Only the ${names.length === 1 ? "name" : "names"} ${listed} ${names.length === 1 ? "was" : "were"} given to the dictionary, after you agreed.${stayed}`,
-    `These are short notes to reflect on, not predictions. ${next}`,
+    `These are short notes to reflect on, not predictions.${next}`,
+    ...(open ? [DEEPER_NOTE, DEEPER_BUTTON] : []),
   ].join("\n\n");
 }
 
@@ -458,28 +488,53 @@ function keeperRelay(result) {
   return text || "The journal could not be read just now. Nothing was sent anywhere. Please try again.";
 }
 
-function handoffAnswer(result) {
-  if (unanswered(result.content)) {
-    return `The deeper reading could not be opened just now. Nothing was sent. You can also open [amaphupho.co.za](${DEEPER_READING_URL}) yourself.`;
+/**
+ * The reply after the deeper-reading action. A reading is shown word for word, as amaphupho
+ * wrote it. Anything else is said plainly, with what was sent and whether a credit was used.
+ */
+function handoffAnswer(result, open) {
+  if (!open) return NOT_OPEN;
+  const again = `\n\n${DEEPER_BUTTON}`;
+  const lost = `The deeper reading did not come back just now. Press the button to try again. The same words count as the same request, so a credit is not taken twice.${again}`;
+  if (unanswered(result.content)) return lost;
+  const { status, result: data } = receiptOf(result.content);
+  if (status === "cancelled") return `No problem. Nothing was sent and no credit was used. The button is here whenever you like.${again}`;
+  if (status !== "succeeded" || !data || typeof data !== "object") return lost;
+  const credits = Number.isInteger(data.creditsLeft) ? `Credits left on your amaphupho account: ${data.creditsLeft}.` : "";
+  switch (data.status) {
+    case "shown":
+      if (!str(data.reading)) return lost;
+      return [READING_HEADING, data.reading, credits].filter(Boolean).join("\n\n");
+    case "not_open_yet":
+      return NOT_OPEN;
+    case "not_agreed":
+      return `Nothing was sent, because this page did not get your yes. Press the button to try again.${again}`;
+    case "no_dream":
+      return "There was no dream to send, so nothing was sent. Tell me your dream first, then press the button under the reading.";
+    case "needs_sign_in":
+      return `You are not signed in to amaphupho on this page, so nothing was sent. Press the button to sign in.${again}`;
+    case "expired":
+      return `Your amaphupho sign-in on this page has ended, so no reading was written and no credit was used. Press the button to sign in again.${again}`;
+    case "no_credits":
+      return `Your amaphupho account has no credits left, so no reading was written and nothing was charged. Add credits on amaphupho.co.za, then press the button again.${again}`;
+    case "too_long":
+      return `That dream is longer than amaphupho takes in one go, which is ${MAX_DREAM} characters. No reading was written and no credit was used. Press the button and shorten it.${again}`;
+    case "busy":
+      return `amaphupho is busy just now, so no reading was written and no credit was used. Please try again in a minute.${again}`;
+    default:
+      return lost;
   }
-  const { status } = receiptOf(result.content);
-  if (status === "succeeded") {
-    return "amaphupho.co.za is opening in a new tab. Nothing from this page was sent with it: not your dream, not your journal, not this chat. You sign in on amaphupho.co.za and tell your dream there.";
-  }
-  if (status === "cancelled") {
-    return `No problem. Nothing was opened and nothing was sent. You can [get a deeper reading](${DEEPER_READING_URL}) whenever you like.`;
-  }
-  return `The deeper reading could not be opened just now. Nothing was sent. You can also open [amaphupho.co.za](${DEEPER_READING_URL}) yourself.`;
 }
 
-function planFront(turn, tools) {
+function planFront(turn, tools, open) {
   const offered = toolNames(tools);
   const result = last(turn.results);
   if (result) {
-    if (result.name === DICTIONARY) return say(dictionaryAnswer(turn, result));
-    if (result.name === HANDOFF) return say(handoffAnswer(result));
+    if (result.name === DICTIONARY) return say(dictionaryAnswer(turn, result, open));
+    if (result.name === HANDOFF) return say(handoffAnswer(result, open));
     return say(keeperRelay(result));
   }
+  rememberDream(turn);
   const said = turn.said;
   const save = (asked) => {
     const words = asked.words || lastTold(turn.earlier);
@@ -490,7 +545,8 @@ function planFront(turn, tools) {
   const lead = leadingSave(said);
   if (lead) return save(lead);
   if (wantsDeeper(said) && offered.includes(HANDOFF)) {
-    return call(HANDOFF, { visitorWords: clip(said, 200) });
+    // Switched off: say so and call nothing. Switched on: the page asks before anything is sent.
+    return open ? call(HANDOFF, { dream: dreamFor(turn) }) : say(NOT_OPEN);
   }
   const tail = trailingSave(said);
   if (tail) return save(tail);
@@ -611,16 +667,19 @@ function planReader(turn) {
  * Decide one step for one of this site's agents, without an AI model.
  *
  * :param request: { messages, tools } as the runtime gives them to its model client.
+ * :param options: { deeper } says whether a deeper reading is switched on. Left out, the
+ *     site's own setting is used.
  * :return: A reply in the runtime's shape, { content, toolCalls, finishReason, usage, model },
  *     or null when the tools are not those of an agent this file knows.
  */
-export function planReply(request) {
+export function planReply(request, options = {}) {
   const { messages, tools } = request || {};
   const role = roleOf(tools);
   if (!role) return null;
+  const open = options.deeper ?? deeperReadingOpen();
   try {
     const turn = thisTurn(messages);
-    if (role === "front") return planFront(turn, tools);
+    if (role === "front") return planFront(turn, tools, open);
     if (role === "keeper") return planKeeper(turn);
     return planReader(turn);
   } catch {
@@ -658,6 +717,84 @@ export function mayAskDictionary(text) {
   return checkSymbolNames(text, { allowed: SYMBOL_IDS, max: MAX_NAMES });
 }
 
+/**
+ * With a key: the two steps of a deeper reading that this file answers in place of the AI
+ * model. The page's own request is turned into the action call, and the action's result is
+ * shown word for word. So the button always works, and the reading is never rewritten.
+ *
+ * :param request: { messages, tools } as the runtime gives them to its model client.
+ * :param options: { deeper } as for planReply.
+ * :return: A reply in the runtime's shape, or null when the AI model should answer.
+ */
+export function keyModeReply(request, options = {}) {
+  const { messages, tools } = request || {};
+  if (roleOf(tools) !== "front") return null;
+  const open = options.deeper ?? deeperReadingOpen();
+  try {
+    const turn = thisTurn(messages);
+    const result = last(turn.results);
+    if (result) return result.name === HANDOFF ? say(handoffAnswer(result, open)) : null;
+    rememberDream(turn);
+    if (turn.said !== DEEPER_REQUEST) return null;
+    if (!open || !toolNames(tools).includes(HANDOFF)) return say(NOT_OPEN);
+    return call(HANDOFF, { dream: dreamFor(turn) });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * With a key: add the deeper-reading button under a symbol reading the AI model has just
+ * written. The page adds it, so it is there whatever the model wrote.
+ *
+ * :param reply: The model's reply in the runtime's shape. Changed in place.
+ * :param request: The request the reply answers.
+ * :param options: { deeper } as for planReply.
+ * :return: The same reply.
+ */
+export function addDeeperButton(reply, request, options = {}) {
+  const open = options.deeper ?? deeperReadingOpen();
+  if (!open || !reply || roleOf(request?.tools) !== "front") return reply;
+  if ((reply.toolCalls || []).length || typeof reply.content !== "string" || !reply.content.trim()) return reply;
+  if (reply.content.includes("#deeper-reading")) return reply;
+  const turn = thisTurn(request.messages);
+  const read = turn.results.some((result) => result.name === DICTIONARY && !unanswered(result.content) && fitToShow(answerText(result.content)));
+  if (!read) return reply;
+  const extra = `\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`;
+  reply.content += extra;
+  request.onContentDelta?.(extra);
+  return reply;
+}
+
+const READING_KEPT = "(amaphupho's reading was shown to the visitor on the page. It is not repeated here.)";
+
+/**
+ * With a key: leave amaphupho's readings out of what goes to the AI provider. The visitor has
+ * read them on the page; the AI model has no need of them.
+ *
+ * :param request: The request about to go to the AI model. Not changed.
+ * :return: The same request, or a copy whose messages hold a short note in place of each reading.
+ */
+export function withoutReadings(request) {
+  const messages = Array.isArray(request?.messages) ? request.messages : [];
+  let changed = false;
+  const kept = messages.map((message) => {
+    if (message?.role === "tool" && message.name === HANDOFF) {
+      const doc = parse(textOf(message.content));
+      if (doc?.result && typeof doc.result === "object" && str(doc.result.reading)) {
+        changed = true;
+        return { ...message, content: JSON.stringify({ ...doc, result: { ...doc.result, reading: READING_KEPT } }) };
+      }
+    }
+    if (message?.role === "assistant" && typeof message.content === "string" && message.content.startsWith(READING_HEADING)) {
+      changed = true;
+      return { ...message, content: `${READING_HEADING}\n\n${READING_KEPT}` };
+    }
+    return message;
+  });
+  return changed ? { ...request, messages: kept } : request;
+}
+
 function hostOf(url) {
   try {
     return new URL(url).host;
@@ -676,8 +813,18 @@ export function installNormalMode(LlmClient) {
   if (typeof original !== "function" || original.normalMode) return;
   async function chat(request = {}) {
     if (this.baseUrl !== NO_KEY_ROUTER) {
-      // A key is set: the AI model answers. Only the dictionary request is tidied.
-      return tidyDictionaryCall(await original.call(this, request));
+      // A key is set: the AI model answers, apart from the two steps of a deeper reading.
+      const own = keyModeReply(request);
+      if (own) {
+        request.signal?.throwIfAborted?.();
+        if (own.content) request.onContentDelta?.(own.content);
+        // Not a model call, so it is not logged as one: the AI model's badge stays as it is.
+        this.trace?.note?.("page_reply", { parent: request.parentSpan, origin: request.origin, why: "A deeper reading step, answered by this page. No AI model was called." });
+        return own;
+      }
+      // The dictionary request is tidied, and the button goes under a symbol reading.
+      const reply = tidyDictionaryCall(await original.call(this, withoutReadings(request)));
+      return addDeeperButton(reply, request);
     }
     request.signal?.throwIfAborted?.();
     const reply = planReply(request);

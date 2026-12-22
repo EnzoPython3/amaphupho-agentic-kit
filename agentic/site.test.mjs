@@ -2,7 +2,19 @@
 // The model label and the pill, as pure functions. No browser needed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { plainBadge, pillFor, plainActivity, plainLogLine, plainConsentLine } from "../public/agentic/site.js";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  plainBadge,
+  pillFor,
+  plainActivity,
+  plainLogLine,
+  plainConsentLine,
+  plainConnectNote,
+  modelChoices,
+  SETUP_HEADING,
+  MODEL_SITE,
+  MODEL_OTHER,
+} from "../public/agentic/site.js";
 
 const DASH = /[\u2013\u2014]/;
 const RUNTIME = [
@@ -65,4 +77,47 @@ test("the consent line, the log and the pop-up list lose tokens, dashes and mark
   const replied = plainActivity("\u2190 Replied: - **snakes** (isiZulu: inyoka)");
   assert.equal(replied, "\u2190 Replied: snakes (isiZulu: inyoka)");
   assert.equal(plainActivity(replied), replied);
+});
+
+test("the message after a sign-in names the right places in the settings", () => {
+  // The runtime's own closing words. The runtime is fetched, not kept in git, so they are written
+  // out here, and checked against its files when those are on disk.
+  const RUNTIME_TAILS = [
+    ["otari-connect.js", "Otari", "To see what it spends or revoke it, use Manage this key on Otari in \u2699 AI model settings."],
+    ["openrouter-connect.js", "OpenRouter", "To see or revoke the key, use Manage this key on OpenRouter in \u2699 AI model settings."],
+  ];
+  for (const [file, provider, tail] of RUNTIME_TAILS) {
+    const path = new URL(`../public/agentic/runtime/${file}`, import.meta.url);
+    if (existsSync(path)) {
+      const said = [...readFileSync(path, "utf8").matchAll(/"([^"\n]*)"/g)].map((m) => m[1]).join("");
+      assert.ok(said.includes(tail), `${file} still ends its message the same way`);
+    }
+    const plain = plainConnectNote(`Connected to ${provider}. ${tail}`);
+    assert.doesNotMatch(plain, /use Manage this key on/, file);
+    assert.match(plain, new RegExp(`open AI model settings and press Manage this key on ${provider}\\.`), file);
+    assert.match(plain, /To rename this setup, pick another model, or save or delete it, open Manage this setup in the same place\.$/);
+    assert.doesNotMatch(plain, DASH);
+    assert.equal(plainConnectNote(plain), plain, "its own output is left alone");
+  }
+  assert.equal(plainConnectNote("Saved setup."), "Saved setup.");
+  assert.equal(SETUP_HEADING, "Manage this setup: name, model, save or delete");
+});
+
+test("the model drop-down lists only the models the runtime lists", () => {
+  assert.equal(modelChoices([], "", false), null, "no list, no drop-down");
+  assert.equal(modelChoices([], "some/model", false), null);
+  const listed = ["made-up/one", "made-up/two", "made-up/one", " "];
+  const none = modelChoices(listed, "", false);
+  assert.deepEqual(none.options.map((o) => o.value), [MODEL_SITE, "made-up/one", "made-up/two", MODEL_OTHER]);
+  assert.deepEqual(none.options.map((o) => o.label), ["This site's model", "made-up/one", "made-up/two", "Type another model name"]);
+  assert.deepEqual([none.selected, none.showBox], [MODEL_SITE, false]);
+  const picked = modelChoices(listed, "made-up/two", false);
+  assert.deepEqual([picked.selected, picked.showBox], ["made-up/two", false]);
+  const unlisted = modelChoices(listed, "made-up/three", false);
+  assert.deepEqual([unlisted.selected, unlisted.showBox], [MODEL_OTHER, true], "a name that is not listed shows the box");
+  const typing = modelChoices(listed, "", true);
+  assert.deepEqual([typing.selected, typing.showBox], [MODEL_OTHER, true]);
+  // The page script carries no model name of its own.
+  const script = readFileSync(new URL("../public/agentic/site.js", import.meta.url), "utf8");
+  assert.doesNotMatch(script, /qwen|gpt-|claude-|gemini|llama/i);
 });

@@ -16,7 +16,7 @@ The app site opens on the dream assistant. The visitor types a dream, or a few s
 - Only symbol names, never the raw dream, are sent across origins. The page checks this in code before the card appears.
 - The private journal is optional. It is an open section directly below the assistant. It stays in the visitor's browser (`localStorage`). Saving a note asks for nothing and sends nothing.
 - The page also has an optional email box for news, in the Support and updates section. It is a plain form (`public/index.html`, `public/agentic/index.html`) with no script. It posts to a small sign-up saver (`cloudflare/updates/`), which keeps the address and the date in a private store in the site owner's Cloudflare account and sends the visitor to the thanks page. The saver sets no cookie and keeps no log. It sits inside `data-nsdeploy-ignore`, so the assistant is given no tool for it, and it is separate from the chat and the journal. Nothing typed in the chat or journal goes with it.
-- A deeper reading happens on amaphupho.co.za. The Get a deeper reading button at the top of the page, and the link in the chat replies, are plain links that open amaphupho.co.za in a new tab with no referrer, so they need no card. When the visitor types the request in the chat instead, the page asks first with a card. Nothing from the page is sent with it.
+- A deeper reading with the visitor's own amaphupho account is built but switched off on this site for now (`ACCOUNT_BASE` in `public/agentic/amaphupho-account.js` is empty). While it is off, the page offers no deeper reading, sends nothing to amaphupho.co.za, and answers a typed request with a plain "not open yet". Switched on, a reading ends with a Get a deeper reading button: the visitor signs in on amaphupho.co.za, comes straight back, and the page shows the dream and asks before it is sent. The reading is written by amaphupho and shown in this chat word for word.
 - **Normal mode** works with no API key. AI model settings stay available if a visitor wants to connect Otari or another provider.
 
 The dictionary peer is a second origin. It answers with sourced readings for six verified symbols: snakes, water, ancestors, cattle, house and river. Language names are included only when the public [amaphupho dream-meaning pages](https://www.amaphupho.co.za/glossary) list them.
@@ -33,7 +33,7 @@ The dictionary peer is a second origin. It answers with sourced readings for six
 - The assistant has no journal tool. It asks `journal_keeper`, and `journal_keeper` cannot call another site.
 - The assistant sends the dictionary a comma-separated list of symbol names, at most eight. `public/agentic/site.js` refuses any other request before the consent card, so nothing is sent.
 - Private context (`sly_data`) is shared with nobody: the allow list is empty.
-- `ask_amaphupho_for_deeper_reading` is the only action marked `irreversible`. The page shows its own confirmation dialog. The main control is a plain link to `https://www.amaphupho.co.za/`, with no query string, so the visitor's own press opens the tab. The action itself sends nothing.
+- `ask_amaphupho_for_deeper_reading` is the only action marked `irreversible`. The page shows its own box before it runs, and one yes covers one sending of the exact words shown. `public/agentic/amaphupho-account.js` holds the account link: a sign-in redirect with a one-time secret pair (PKCE), a short-lived pass kept in `sessionStorage` only, and no cookies. While `ACCOUNT_BASE` is empty the action sends nothing.
 
 ## Normal mode
 
@@ -41,7 +41,7 @@ With no key, the starter kit's runtime answers with a demo that calls every tool
 
 - It reads the visitor's last message and picks at most one tool.
 - It finds the symbol names in the message and gives the dictionary those names only.
-- It saves a note only when asked, and opens the deeper reading only when asked. A request must open a sentence the way a request does, such as "save this: ..." or "can I have a deeper reading?". A dream that only holds words such as "save it" or "deeper" is read as a dream. `agentic/normal-mode.test.mjs` lists the sentences that are checked.
+- It saves a note only when asked, and asks for a deeper reading only when asked. A request must open a sentence the way a request does, such as "save this: ..." or "can I have a deeper reading?". A dream that only holds words such as "save it" or "deeper" is read as a dream. `agentic/normal-mode.test.mjs` lists the sentences that are checked.
 - It writes a plain reply. No AI model is used, so nothing typed goes to an AI provider.
 
 With a key, the visitor's AI model writes the replies, and what the visitor types goes to that provider. One step still runs here: a request to the dictionary is cut down to the symbol names in it. The key is saved in the visitor's browser and goes only to the AI provider they pick.

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEEPER_READING_URL } from "../public/agentic/site-actions.js";
+import { ACCOUNT_BASE, RETURN_PATH } from "../public/agentic/amaphupho-account.js";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -42,7 +42,7 @@ function block(html, id, tag) {
 test("the two pages are the same page, apart from their paths and one link", () => {
   const same = (html) => html
     .split("\n")
-    .filter((line) => !/<link rel=|<script type="module"|<a href="\/">Home<\/a>|<a href="\/agentic\/">Assistant page<\/a>/.test(line))
+    .filter((line) => !/<link rel=|<script type="module"|<a href="\/">Home<\/a>/.test(line))
     .join("\n");
   assert.equal(same(home), same(assistantPage));
 });
@@ -97,20 +97,41 @@ test("the journal is an open section under the assistant, with every part it had
   for (const id of ["assistant-status", "mode-pill", "mode-line"]) assert.equal(home.includes(`id="${id}"`), true, id);
 });
 
-test("the hero has two buttons, and the deeper reading is a plain link to the same address the chat uses", () => {
+test("the hero has one button, and a deeper reading is not offered while it is switched off", () => {
+  const css = read("public/site.css");
   for (const html of [home, assistantPage]) {
     const hero = block(html, "assistant", "section");
     assert.match(hero, /<a class="btn" id="cta-dream" href="#agent-app">Tell a dream<\/a>/);
-    const link = hero.match(/<a [^>]*id="cta-deeper"[^>]*>Get a deeper reading<\/a>/);
-    assert.ok(link, "the deeper reading link");
-    assert.equal(link[0].match(/href="([^"]+)"/)[1], DEEPER_READING_URL);
-    assert.match(link[0], /target="_blank"/);
-    assert.match(link[0], /rel="noopener noreferrer"/);
-    assert.match(visible(hero), /Opens amaphupho\.co\.za in a new tab\. Nothing is sent with it\./);
-    assert.match(read("public/agentic/site.js"), /#cta-dream/);
-    // The how-a-visit-works step names the button.
-    assert.match(block(html, "privacy", "section"), /Get a deeper reading/);
+    // A deeper reading is not offered before a dream has been told.
+    assert.doesNotMatch(hero, /cta-deeper|deeper reading|amaphupho\.co\.za|hero-note/i);
+    const card = hero.slice(hero.indexOf('<div class="hero-card">'), hero.indexOf('id="assistant-status"'));
+    assert.equal((card.match(/class="btn/g) || []).length, 1);
+    // Switched off: the page does not promise a deeper reading anywhere.
+    assert.equal(ACCOUNT_BASE, "");
+    assert.doesNotMatch(visible(html.slice(html.indexOf("<main"), html.indexOf("</main>"))), /deeper reading/i);
+    // amaphupho.co.za is linked from the footer only.
+    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    assert.doesNotMatch(main, /href="https:\/\/www\.amaphupho\.co\.za/);
   }
+  assert.match(read("public/agentic/site.js"), /#cta-dream/);
+  // The chat's deeper reading link is drawn as a button, thumb-sized on a phone. The page catches its press.
+  assert.match(css, /#agent-app \.ns-msg\.bot a\[href\$="#deeper-reading"\] \{[^}]*border-radius: 999px;[^}]*background: var\(--leaf\);/);
+  assert.match(css, /#agent-app \.ns-msg\.bot a\[href\$="#deeper-reading"\] \{ min-height: 44px; \}/);
+  assert.match(css, /a\[href\$="#deeper-reading"\]:focus-visible \{ outline: 3px solid var\(--clay\)/);
+  assert.doesNotMatch(css, /a\[href="https:\/\/www\.amaphupho\.co\.za\/"\]/);
+  const site = read("public/agentic/site.js");
+  assert.match(site, /closest\('a\[href\$="#deeper-reading"\]'\)/);
+  assert.match(site, /event\.preventDefault\(\);\s*startDeeperReading\(/);
+});
+
+test("the top menu has no link to the assistant page", () => {
+  for (const file of ["public/index.html", "public/thanks.html", "public/404.html", "public/agentic/index.html"]) {
+    const html = read(file);
+    const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
+    assert.doesNotMatch(nav, /Assistant page|href="\/agentic\/"/, file);
+  }
+  // Someone on the assistant page can still get back to the main page.
+  assert.match(assistantPage.slice(assistantPage.indexOf("<nav"), assistantPage.indexOf("</nav>")), /<a href="\/">Home<\/a>/);
 });
 
 test("the copy rules hold on every page and in the page code", () => {
@@ -157,7 +178,8 @@ test("the updates form is a plain form to the sign-up saver that the assistant c
     assert.match(form, /<label for="updates-email">/);
     assert.doesNotMatch(contact, /<script\b/);
     assert.equal((html.match(/<form\b/g) || []).length, 2, "only the journal form and the updates form");
-    assert.match(visible(contact), /Get news about amaphupho by email\. We use your address only for that\. To stop, email support@amaphupho\.co\.za\. Your address goes to Cloudflare, which hosts this site\. It is separate from the chat and the journal\./);
+    assert.match(visible(contact), /Get news about amaphupho by email\. Unsubscribe any time\. Your address is stored with Cloudflare, which hosts this site\./);
+    assert.doesNotMatch(visible(contact), /To stop, email/);
     assert.match(html, /<a href="#contact">Contact<\/a>/);
   }
   assert.match(read("public/agentic/site.js"), /Nothing you type in the chat or journal leaves this browser, except symbol names after you agree on a card\./);
@@ -269,14 +291,22 @@ test("outside links are https, not nofollow, and safe in a new tab; the dictiona
   for (const file of pages.slice(0, 4)) {
     const links = footerLinks(file);
     assert.equal(links.includes(`${origin}/`), true, `${file} links to the dictionary at the peer origin`);
-    for (const want of ["https://www.amaphupho.co.za/glossary", "https://enzosnyman.com", "https://github.com/EnzoPython3/amaphupho-agentic-kit"]) {
+    for (const want of ["https://www.amaphupho.co.za/glossary", "https://enzosnyman.com"]) {
       assert.equal(links.includes(want), true, `${file} links to ${want}`);
     }
     assert.doesNotMatch(read(file).match(/<footer[\s\S]*?<\/footer>/)[0], /rel="[^"]*nofollow|<script/);
   }
   const dictionary = footerLinks(pages[4]);
-  for (const want of ["https://agentic.amaphupho.co.za/", "https://enzosnyman.com", "https://github.com/EnzoPython3/amaphupho-agentic-kit"]) {
+  for (const want of ["https://agentic.amaphupho.co.za/", "https://enzosnyman.com"]) {
     assert.equal(dictionary.includes(want), true, `the dictionary page links to ${want}`);
+  }
+  // The code on GitHub is a button in the top of every page: the GitHub mark drawn in the page, and the word Code.
+  for (const file of pages) {
+    const header = read(file).match(/<header[\s\S]*?<\/header>/)[0];
+    const code = header.match(/<a class="nav-code" href="https:\/\/github\.com\/EnzoPython3\/amaphupho-agentic-kit" target="_blank" rel="noopener" aria-label="Code on GitHub, opens in a new tab">(<svg aria-hidden="true"[\s\S]*?<\/svg>)Code<\/a>/);
+    assert.ok(code, `${file} has the Code button in its header`);
+    assert.doesNotMatch(code[1], /href|<image|<use|url\(/, "the mark loads nothing from outside");
+    assert.doesNotMatch(read(file).match(/<footer[\s\S]*?<\/footer>/)[0], /github\.com/, `${file}: the code link moved out of the footer`);
   }
   // The links are in the HTML itself, not built by script.
   for (const file of ["public/journal-ui.js", "public/agentic/site.js", "agentic-peers/dream-symbol-lexicon/site.js"]) {
@@ -293,7 +323,7 @@ test("Tell a dream moves the page to the chat and rings the message box, and the
   assert.match(js, /addEventListener\("scrollend", ring, \{ once: true \}\)/, "the ring waits until the page has arrived");
   const css = read("public/site.css");
   assert.match(css, /#agent-app \{ scroll-margin-top: [\d.]+rem; \}/);
-  assert.match(css, /\[data-ns-slot="chat"\] > \.ns-chat \{ background: #fff;[^}]*box-shadow: var\(--shadow\)/, "the chat is a white card");
+  assert.match(css, /\.chat-card \{[^}]*background: #fff;[^}]*box-shadow: var\(--shadow\)/, "the chat is a white card");
   const box = css.match(/#agent-app \.ns-inputbar input \{([^}]*)\}/);
   assert.ok(box, "the message box has its own rule");
   assert.match(box[1], /border: 2px solid var\(--leaf\)/);
@@ -315,7 +345,7 @@ test("the hero is a card of its own that fills most of the first screen, and the
     const app = hero.indexOf('<div id="agent-app">');
     assert.ok(card >= 0 && app > card, "the hero card comes before the chat");
     const inCard = hero.slice(card, hero.indexOf('<p class="mode-row"'));
-    for (const piece of ['id="assistant-heading"', 'id="cta-dream"', 'id="cta-deeper"']) assert.ok(inCard.includes(piece), `${piece} sits in the hero card`);
+    for (const piece of ['id="assistant-heading"', 'id="cta-dream"']) assert.ok(inCard.includes(piece), `${piece} sits in the hero card`);
     assert.ok(!inCard.includes('id="agent-app"'), "the chat is not inside the hero card");
   }
   const css = read("public/site.css");
@@ -325,4 +355,79 @@ test("the hero is a card of its own that fills most of the first screen, and the
   assert.ok(desk && Number(desk[1]) >= 6, "on a desktop the chat leaves 6rem for its own header, measured at 1512x860");
   const phone = css.match(/\[data-ns-slot="chat"\] \{ height: clamp\(15rem, calc\(100vh - ([\d.]+)rem\)/);
   assert.ok(phone && Number(phone[1]) >= 9, "on a phone the chat leaves 9rem for its own header, measured at 390x844 and 360x640");
+});
+
+test("the chat is one card with a green top bar, and both sites share the same look", () => {
+  const dictionaryPage = read("agentic-peers/dream-symbol-lexicon/index.html");
+  for (const html of [home, assistantPage, dictionaryPage]) {
+    const app = html.slice(html.indexOf('<div id="agent-app">'));
+    const card = app.match(/<div class="chat-card">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/);
+    assert.ok(card, "the chat card sits inside the assistant");
+    for (const slot of ["header", "chat", "agents"]) assert.ok(card[1].includes(`data-ns-slot="${slot}"`), `the ${slot} part is in the card`);
+    assert.ok(!card[1].includes('data-ns-slot="settings"'), "the settings stay outside the card");
+  }
+  const appCss = read("public/site.css");
+  const dictionaryCss = read("agentic-peers/dream-symbol-lexicon/assistant.css");
+  const shared = (css) => css.match(/\/\* chat-card:start[\s\S]*?\/\* chat-card:end \*\//)?.[0];
+  assert.ok(shared(appCss), "the app stylesheet has the chat card block");
+  assert.equal(shared(dictionaryCss), shared(appCss), "the dictionary has the same chat card lines as the app");
+  const block = shared(appCss);
+  // The green bar goes through the colour hooks the widget offers, so the runtime is never edited.
+  assert.match(block, /--ns-header-bg: var\(--green\);/);
+  assert.match(block, /--ns-header-fg: #fffaf6;/);
+  assert.match(block, /\.chat-card \{[^}]*overflow: hidden;[^}]*border-radius: var\(--round\)/);
+  for (const part of [".ns-header", ".ns-title", ".ns-devtoggle", ".ns-msg", ".ns-consent", ".ns-inputbar input", ".ns-inputbar button", ".ns-agents", ".ns-aname"]) {
+    assert.ok(block.includes(`#agent-app ${part}`) || block.includes(`.ns-anode ${part}`), `the block styles ${part}`);
+  }
+  assert.match(block, /\.ns-aname \{[^}]*white-space: normal/, "agent names wrap instead of being cut off");
+  assert.match(block, /\.ns-header button:focus-visible \{ outline: 3px solid #f0cdb8/, "buttons on the green bar show a clear ring");
+  // Both sites use the same colours, corners and green.
+  const tokens = (css) => Object.fromEntries([...css.match(/:root \{([\s\S]*?)\n\}/)[1].matchAll(/(--[a-z-]+): ([^;]+);/g)].map((m) => [m[1], m[2]]));
+  const appTokens = tokens(appCss);
+  const dictionaryTokens = tokens(read("agentic-peers/dream-symbol-lexicon/site.css"));
+  for (const name of ["--paper", "--paper-deep", "--ink", "--muted", "--leaf", "--clay", "--card", "--line", "--shadow", "--green", "--round", "--round-small", "--serif", "--sans"]) {
+    assert.ok(appTokens[name], `the app sets ${name}`);
+    assert.equal(dictionaryTokens[name], appTokens[name], `${name} is the same on both sites`);
+  }
+  for (const css of [appCss, read("agentic-peers/dream-symbol-lexicon/site.css")]) {
+    assert.match(css, /\.site-footer \{[^}]*background: var\(--green\)/, "the footer is the same green as the top");
+  }
+  // No file is loaded from outside for the look.
+  for (const css of [appCss, dictionaryCss, read("agentic-peers/dream-symbol-lexicon/site.css")]) assert.doesNotMatch(css, /@import|url\(/);
+});
+
+test("the return page from the amaphupho sign-in has no chat and hides the one-time code", () => {
+  assert.equal(RETURN_PATH, "/agentic/amaphupho-return.html");
+  const page = read("public/agentic/amaphupho-return.html");
+  const script = read("public/agentic/amaphupho-return.js");
+  assert.match(page, /<meta name="referrer" content="no-referrer">/);
+  assert.match(page, /<meta name="robots" content="noindex">/);
+  assert.match(page, /<script type="module" src="\.\/amaphupho-return\.js"><\/script>/);
+  assert.equal((page.match(/<script/g) || []).length, 1);
+  assert.doesNotMatch(page, /id="agent-app"|runtime\/|site\.js|journal-ui/);
+  assert.match(page, /<a class="btn" id="return-link" href="\/#agent-app">Back to the chat<\/a>/);
+  assert.match(page, /id="return-note" role="status"/);
+  // The code is taken out of the address before anything else happens.
+  assert.equal(script.indexOf("history.replaceState") < script.indexOf("finishSignIn(search)"), true);
+  assert.deepEqual(script.match(/from ['"][^'"]+['"]/g), ['from "./amaphupho-account.js"']);
+  assert.doesNotMatch(script, /innerHTML|localStorage|document\.cookie/);
+  for (const text of [page, script]) assert.doesNotMatch(text, /[\u2013\u2014]|Amaphupho|lexicon/);
+});
+
+test("the box asks before a dream is sent, and says what it costs", () => {
+  const site = read("public/agentic/site.js");
+  for (const words of [
+    "Send your dream to amaphupho for a deeper reading?",
+    "Send my dream",
+    "Not now",
+    "Sign in with amaphupho",
+    "sends these words to amaphupho.co.za under your account and uses 1 credit",
+    "Nothing else is sent: not your journal, not this chat.",
+    "Your dream is not sent yet.",
+    "Sign out of amaphupho on this page",
+  ]) assert.equal(site.includes(words), true, words);
+  // Switched off, the page's question is skipped because nothing is sent.
+  assert.match(site, /if \(!deeperReadingOpen\(\)\) return true;/);
+  // The sign-in stays in this tab: no new window is opened for it.
+  assert.doesNotMatch(site, /window\.open\(/);
 });

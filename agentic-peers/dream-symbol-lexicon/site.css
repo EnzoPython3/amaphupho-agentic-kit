@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 :root {
   --paper: #f6efe8;
+  --paper-deep: #efe4d8;
   --ink: #1c2420;
   --muted: #5d564f;
   --leaf: #314338;
@@ -10,6 +11,11 @@
   --card: #fffaf6;
   --line: #d9cbbd;
   --shadow: 0 18px 40px rgba(49, 67, 56, 0.08);
+  /* The dark green of the top card, the chat's top bar and the footer. */
+  --green: linear-gradient(140deg, #3a5043 0%, #314338 45%, #223028 100%);
+  /* One corner for big cards and one for the small cards inside them. */
+  --round: 1.4rem;
+  --round-small: 1rem;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Times New Roman", serif;
   --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
@@ -27,23 +33,71 @@ a { color: var(--leaf); }
 .brand { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; color: inherit; }
 .brand-mark { width: 2.4rem; height: 2.4rem; border-radius: 999px; background: var(--leaf); color: #f6efe8; display: grid; place-items: center; font-family: var(--serif); }
 .brand-name { font-family: var(--serif); font-size: 1.55rem; }
-.hero { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 1.5rem; padding: 2rem 0 1.2rem; }
-.hero h1 { font-family: var(--serif); font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.1; margin: 0 0 0.8rem; }
-.lede, .muted { color: var(--muted); }
-.kicker { text-transform: lowercase; letter-spacing: 0.08em; color: var(--clay-deep); font-size: 0.82rem; margin: 0 0 0.35rem; }
-.hero-card, .panel, .symbol-card { background: var(--card); border: 1px solid var(--line); border-radius: 1.2rem; box-shadow: var(--shadow); }
-.hero-card, .panel { padding: 1.2rem; }
-.panel { margin-bottom: 1.3rem; }
-.symbol-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.9rem; }
-.symbol-card { padding: 1rem; box-shadow: none; }
-.symbol-card h2 { margin: 0 0 0.3rem; font-family: var(--serif); font-size: 1.3rem; }
-.site-footer { padding: 0.4rem 0 2.4rem; color: var(--muted); }
-#agent-app .ns-llmbadge.mock, #agent-app .ns-llmbadge.normal {
-  background: #dce6d8; color: #314338; border: 1px solid #8aa084; font-weight: 600;
+.header-side { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.1rem; }
+.header-side p { margin: 0; }
+/* The code on GitHub: a small outlined button at the end of the top menu. */
+.nav-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--leaf);
+  border-radius: 999px;
+  color: var(--leaf);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
 }
+.nav-code:hover { background: var(--leaf-soft); text-decoration: none; }
+.nav-code:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
+/* The top of the page is a dark green card, like the header of the assistant's site. */
+.hero {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  align-items: center;
+  gap: 1.5rem clamp(1.5rem, 4vw, 3rem);
+  margin: 0.5rem 0 2.75rem;
+  padding: clamp(1.5rem, 5vw, 3.5rem);
+  border-radius: var(--round);
+  background: var(--green);
+  color: #fffaf6;
+  box-shadow: 0 24px 50px rgba(34, 48, 40, 0.28);
+}
+.hero h1 { font-family: var(--serif); font-size: clamp(2rem, 4vw, 3.2rem); font-weight: 600; line-height: 1.1; margin: 0 0 0.8rem; }
+.lede, .muted { color: var(--muted); }
+.hero .kicker { color: #f0cdb8; }
+.hero .lede { margin: 0; color: #e3ecdf; }
+.hero-card { color: var(--ink); }
+.hero-card h2 { margin: 0 0 0.5rem; font-family: var(--serif); font-size: 1.3rem; font-weight: 600; line-height: 1.25; }
+.hero-card p { margin: 0; }
+.kicker { text-transform: lowercase; letter-spacing: 0.08em; color: var(--clay-deep); font-size: 0.82rem; margin: 0 0 0.35rem; }
+.hero-card, .panel, .symbol-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--round); box-shadow: var(--shadow); }
+.hero-card { padding: 1.3rem; border-radius: var(--round-small); box-shadow: none; }
+.panel { padding: clamp(1.1rem, 2.5vw, 1.6rem); margin-bottom: 2.75rem; }
+.panel > h2 { margin: 0 0 0.9rem; font-family: var(--serif); font-size: clamp(1.45rem, 2.4vw, 1.85rem); font-weight: 600; line-height: 1.2; }
+.symbol-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.9rem; }
+.symbol-card { padding: 1.1rem; border-radius: var(--round-small); box-shadow: none; }
+.symbol-card h2 { margin: 0 0 0.3rem; font-family: var(--serif); font-size: 1.3rem; }
+/* The page closes in the same green it opens with. */
+.site-footer {
+  margin: 0 0 1.5rem;
+  padding: 1.5rem clamp(1.2rem, 4vw, 2.5rem);
+  border-radius: var(--round);
+  background: var(--green);
+  color: #e3ecdf;
+  font-size: 0.95rem;
+}
+.site-footer p { margin: 0; }
+.site-footer a { color: #fffaf6; }
+.site-footer a:focus-visible { outline: 3px solid #f0cdb8; outline-offset: 2px; }
 @media (max-width: 860px) {
   .hero, .symbol-grid { grid-template-columns: 1fr; }
   .site-header { flex-direction: column; align-items: flex-start; }
 }
+@media (max-width: 600px) {
+  /* Touch targets of about 40px or more on a phone. */
+  .footer-links a { display: inline-flex; align-items: center; min-height: 40px; }
+  .nav-code { min-height: 40px; }
+}
 
-.footer-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0.6rem 0 0; }
+.site-footer .footer-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0.8rem 0 0; }

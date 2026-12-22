@@ -6,23 +6,31 @@ import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEEPER_BUTTON,
+  DEEPER_NOTE,
+  DEEPER_REQUEST,
   DICTIONARY,
   HANDOFF,
   KEEPER,
   LIST,
   LOOKUP,
+  NOT_OPEN,
   PATTERNS,
+  READING_HEADING,
   SAVE,
+  addDeeperButton,
   installNormalMode,
+  keyModeReply,
+  lastDream,
   mayAskDictionary,
   namesIn,
   planReply,
   roleOf,
   tidyDictionaryCall,
+  withoutReadings,
 } from "../public/agentic/normal-mode.js";
 import {
   SYMBOL_IDS,
-  deeperReadingReceipt,
   dreamPatterns,
   listJournal,
   resetJournalForTests,
@@ -53,11 +61,11 @@ const envelope = (text) => JSON.stringify({ cruse: 1, text, presentation: null, 
  * :param history: Earlier messages, for the front agent.
  * :return: { answer, calls }: the final text and every tool call made, in order.
  */
-function runAgent(tools, said, runTool, history = []) {
+function runAgent(tools, said, runTool, history = [], deeper = false) {
   const messages = [{ role: "system", content: "rules" }, ...history, { role: "user", content: said }];
   const calls = [];
   for (let step = 0; step < 8; step += 1) {
-    const reply = planReply({ messages, tools });
+    const reply = planReply({ messages, tools }, { deeper });
     assert.ok(reply, "an agent of this site always gets a plan");
     assert.equal(Array.isArray(reply.toolCalls), true);
     if (reply.toolCalls.length === 0) {
@@ -93,8 +101,13 @@ function runKeeper(request) {
   });
 }
 
+// A made-up reading, standing in for what amaphupho would write. It has two paragraphs and a list.
+const READING = "The river in your dream may be about a change that is already moving.\n\n- Notice who stood beside you.\n- Notice how the water felt.";
+/** What the deeper-reading action returns when amaphupho wrote a reading. */
+const SHOWN = { ok: true, status: "shown", sentAnything: true, reading: READING, creditsLeft: 2, note: "amaphupho wrote this reading for the visitor's account. Show it word for word." };
+
 /** The whole page: the front agent, with the keeper and the dictionary behind it. */
-function runPage(said, { history = [], consent = "allow", confirm = true } = {}) {
+function runPage(said, { history = [], consent = "allow", confirm = true, deeper = false, handoff = SHOWN } = {}) {
   const seen = { dictionary: [], keeper: [], handoff: [], inner: [] };
   const run = runAgent(FRONT, said, (name, args) => {
     if (name === DICTIONARY) {
@@ -112,12 +125,11 @@ function runPage(said, { history = [], consent = "allow", confirm = true } = {})
     }
     if (name === HANDOFF) {
       seen.handoff.push(args);
-      return confirm
-        ? receipt("ask_amaphupho_for_deeper_reading", deeperReadingReceipt())
-        : JSON.stringify({ action: "ask_amaphupho_for_deeper_reading", status: "cancelled", message: "Customer declined; nothing was submitted." });
+      if (!confirm) return JSON.stringify({ action: "ask_amaphupho_for_deeper_reading", status: "cancelled", message: "Customer declined; nothing was submitted." });
+      return typeof handoff === "string" ? handoff : receipt("ask_amaphupho_for_deeper_reading", handoff);
     }
     throw new Error(`the assistant called ${name}`);
-  }, history);
+  }, history, deeper);
   return { ...run, seen };
 }
 
@@ -263,27 +275,187 @@ test("save it keeps the dream told just before, and asks when there is none", ()
   assert.deepEqual(onlyRequests.calls, []);
 });
 
-test("the deeper reading is offered only when asked for, and saying no is fine", () => {
-  for (const said of ["I would like a deeper reading.", "Can I get a full interpretation?", "Please continue on amaphupho.co.za", "a deeper meaning of my river dream please"]) {
+test("switched off: a deeper reading is not offered, and asking for one sends nothing", () => {
+  const link = /deeper-reading|amaphupho\.co\.za\/\)/;
+  for (const said of [BUG_SENTENCE, "snakes, water", "Last night I walked with my grandmother to the river and we saw cattle in the water."]) {
     const page = runPage(said);
-    assert.deepEqual(page.calls.map((made) => made.name), [HANDOFF], said);
-    assert.deepEqual(Object.keys(page.calls[0].args), ["visitorWords"]);
-    assert.equal(page.calls[0].args.visitorWords, said);
-    assert.deepEqual(page.seen.dictionary, []);
     assertPlain(page.answer);
-    assert.match(page.answer, /Nothing from this page was sent/);
+    assert.doesNotMatch(page.answer, link, said);
+    assert.doesNotMatch(page.answer, /deeper reading/i, said);
+    assert.equal(page.answer.includes(DEEPER_NOTE), false);
   }
-  const no = runPage("I would like a deeper reading.", { confirm: false });
-  assertPlain(no.answer);
-  assert.match(no.answer, /Nothing was opened and nothing was sent/);
-  assert.match(no.answer, /\[get a deeper reading\]\(https:\/\/www\.amaphupho\.co\.za\/\)/);
+  for (const said of ["I would like a deeper reading.", "Can I get a full interpretation?", DEEPER_REQUEST]) {
+    const page = runPage(said);
+    assert.deepEqual(page.calls, [], said);
+    assert.equal(page.answer, NOT_OPEN);
+    assertPlain(page.answer);
+  }
+  assert.equal(NOT_OPEN, "A deeper reading with your amaphupho account is not open on this page yet. Nothing was sent.");
+});
+
+test("switched on: a deeper reading is asked for, and the reading is shown word for word", () => {
+  const dream = "Last night I walked with my grandmother to the river and we saw cattle in the water.";
+  for (const said of ["I would like a deeper reading.", "Can I get a full interpretation?", DEEPER_REQUEST]) {
+    const page = runPage(said, { deeper: true, history: [{ role: "user", content: dream }] });
+    assert.deepEqual(page.calls.map((made) => made.name), [HANDOFF], said);
+    // The assistant passes the dream told earlier. The page shows it, and sends only what the visitor agrees to.
+    assert.deepEqual(page.calls[0].args, { dream });
+    assert.deepEqual(page.seen.dictionary, []);
+    assert.equal(page.answer, `${READING_HEADING}\n\n${READING}\n\nCredits left on your amaphupho account: 2.`);
+    assert.doesNotMatch(page.answer, /[\u2013\u2014]/);
+  }
+  // A request that holds the dream itself passes those words.
+  const own = runPage("a deeper meaning of my river dream please", { deeper: true });
+  assert.deepEqual(own.calls[0].args, { dream: "a deeper meaning of my river dream please" });
+  // No dream told yet: the box opens empty for the visitor to type one.
+  assert.deepEqual(runPage("I would like a deeper reading.", { deeper: true }).calls[0].args, { dream: "" });
+  // A long dream is cut to what amaphupho takes.
+  const long = runPage(DEEPER_REQUEST, { deeper: true, history: [{ role: "user", content: `I dreamed of a river. ${"word ".repeat(600)}` }] });
+  assert.equal(long.calls[0].args.dream.length, 2000);
+  // No credit count known: the line is left out.
+  const bare = runPage(DEEPER_REQUEST, { deeper: true, handoff: { ...SHOWN, creditsLeft: undefined } });
+  assert.equal(bare.answer, `${READING_HEADING}\n\n${READING}`);
 
   for (const said of [BUG_SENTENCE, "I was going deeper into the water with the cattle", "snakes, water", "What have I written in my journal?", "save this: a river", "hello"]) {
-    const page = runPage(said);
+    const page = runPage(said, { deeper: true });
     assert.equal(page.calls.some((made) => made.name === HANDOFF), false, said);
   }
-  const long = runPage(`I would like a deeper reading. ${"word ".repeat(80)}`);
-  assert.equal(long.calls[0].args.visitorWords.length <= 200, true);
+});
+
+test("switched on: every outcome that is not a reading says what was sent and what it cost", () => {
+  const ask = (handoff, more = {}) => runPage(DEEPER_REQUEST, { deeper: true, handoff, ...more }).answer;
+  const button = `\n\n${DEEPER_BUTTON}`;
+  const no = ask(SHOWN, { confirm: false });
+  assert.equal(no, `No problem. Nothing was sent and no credit was used. The button is here whenever you like.${button}`);
+  const cases = {
+    not_agreed: /Nothing was sent, because this page did not get your yes/,
+    no_dream: /There was no dream to send, so nothing was sent/,
+    needs_sign_in: /You are not signed in to amaphupho on this page, so nothing was sent/,
+    expired: /sign-in on this page has ended, so no reading was written and no credit was used/,
+    no_credits: /has no credits left, so no reading was written and nothing was charged/,
+    too_long: /longer than amaphupho takes in one go, which is 2000 characters/,
+    busy: /amaphupho is busy just now, so no reading was written and no credit was used/,
+    failed: /did not come back just now\. Press the button to try again\. The same words count as the same request, so a credit is not taken twice/,
+    something_new: /did not come back just now/,
+  };
+  for (const [status, words] of Object.entries(cases)) {
+    const answer = ask({ ok: false, status, sentAnything: false });
+    assertPlain(answer);
+    assert.match(answer, words, status);
+    assert.equal(answer.includes(READING), false);
+    // Every link in the reply is the one button, on a line of its own at the end.
+    const links = answer.match(/\[[^\]]*\]\([^)]*\)/g) || [];
+    assert.equal(links.every((found) => found === DEEPER_BUTTON) && links.length <= 1, true, status);
+    if (links.length) assert.equal(answer.endsWith(button), true, status);
+  }
+  assert.equal(ask({ ok: false, status: "not_open_yet", sentAnything: false }), NOT_OPEN);
+  // The action timed out or broke: the page does not know, and says how a retry is safe.
+  for (const broken of ["Error from tool 'website_ask_amaphupho_for_deeper_reading': boom", JSON.stringify({ action: "x", status: "unknown", error: "Action timed out; outcome unknown." }), "", receipt("ask_amaphupho_for_deeper_reading", { ok: true, status: "shown", reading: "" })]) {
+    const answer = ask(broken);
+    assertPlain(answer);
+    assert.match(answer, /did not come back just now/);
+  }
+});
+
+test("switched on: a reading ends with one button for a deeper reading, and nothing offers it before a dream", () => {
+  assert.equal(DEEPER_BUTTON, "[Get a deeper reading](https://agentic.amaphupho.co.za/#deeper-reading)");
+  assert.equal(DEEPER_NOTE, "For a deeper reading, sign in with your amaphupho account. You come straight back here, and this page asks before your dream is sent.");
+  const link = /\]\([^)]*#deeper-reading\)/g;
+  for (const said of [BUG_SENTENCE, "snakes, water", "Last night I walked with my grandmother to the river and we saw cattle in the water."]) {
+    const page = runPage(said, { deeper: true });
+    // The note, then the button on a line of its own, as the last thing in the reply.
+    assert.equal(page.answer.endsWith(`\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`), true, said);
+    assert.equal((page.answer.match(link) || []).length, 1, said);
+    assertPlain(page.answer);
+  }
+  // No reading yet: no button.
+  for (const said of ["hello", "", "I dreamed about my grandmother's car", "What have I written in my journal?", "Which symbols come back in my journal?", "save this: a river beside the house"]) {
+    assert.doesNotMatch(runPage(said, { deeper: true }).answer, /deeper reading|#deeper-reading/i, said);
+  }
+  assert.doesNotMatch(runPage("snakes, water", { consent: "decline", deeper: true }).answer, link);
+});
+
+test("the page remembers the last dream told, for the box that asks before it is sent", () => {
+  const dream = "I stood at my grandmother's house and a snake crossed the yard.";
+  runPage(dream);
+  assert.equal(lastDream(), dream);
+  // A request, a thank-you or the page's own sentence is not a dream.
+  for (const said of ["What have I written in my journal?", "thanks", DEEPER_REQUEST, "save it"]) {
+    runPage(said, { history: [{ role: "user", content: dream }] });
+    assert.equal(lastDream(), dream, said);
+  }
+  runPage("snakes, water");
+  assert.equal(lastDream(), "snakes, water");
+});
+
+test("with a key: the page answers the deeper reading steps itself and keeps the reading from the AI model", async () => {
+  const dream = "I dreamed of a river beside the house.";
+  const asked = [{ role: "user", content: dream }, { role: "assistant", content: "A short reading." }, { role: "user", content: DEEPER_REQUEST }];
+  const on = { deeper: true };
+
+  // The page's own sentence becomes the action call, without the AI model.
+  const first = keyModeReply({ messages: asked, tools: FRONT }, on);
+  assert.equal(first.finishReason, "tool_calls");
+  assert.equal(first.toolCalls[0].function.name, HANDOFF);
+  assert.deepEqual(JSON.parse(first.toolCalls[0].function.arguments), { dream });
+  assert.equal(keyModeReply({ messages: asked, tools: FRONT }, { deeper: false }).content, NOT_OPEN);
+  // Anything else is for the AI model: a dream, a typed request, another agent, another tool's result.
+  for (const said of [dream, "I would like a deeper reading.", "hello"]) {
+    assert.equal(keyModeReply({ messages: [{ role: "user", content: said }], tools: FRONT }, on), null, said);
+  }
+  assert.equal(keyModeReply({ messages: asked, tools: KEEPER_TOOLS }, on), null);
+  const afterDictionary = [...asked.slice(0, 1), { role: "assistant", content: null, tool_calls: [] }, { role: "tool", name: DICTIONARY, content: envelope("river: a reading") }];
+  assert.equal(keyModeReply({ messages: afterDictionary, tools: FRONT }, on), null);
+
+  // The action's result is shown word for word, by the page.
+  const result = { role: "tool", tool_call_id: "c1", name: HANDOFF, content: receipt("ask_amaphupho_for_deeper_reading", SHOWN) };
+  const done = [...asked, { role: "assistant", content: null, tool_calls: first.toolCalls }, result];
+  const second = keyModeReply({ messages: done, tools: FRONT }, on);
+  assert.equal(second.finishReason, "stop");
+  assert.equal(second.content, `${READING_HEADING}\n\n${READING}\n\nCredits left on your amaphupho account: 2.`);
+
+  // Later messages go to the AI model without the reading.
+  const later = { model: "m", tools: FRONT, messages: [...done, { role: "assistant", content: second.content }, { role: "user", content: "thank you" }] };
+  const trimmed = withoutReadings(later);
+  assert.notEqual(trimmed, later);
+  assert.equal(JSON.stringify(trimmed).includes("already moving"), false);
+  assert.equal(JSON.stringify(later).includes("already moving"), true, "the page's own history is left as it was");
+  assert.equal(trimmed.messages.length, later.messages.length);
+  assert.equal(JSON.parse(trimmed.messages[4].content).result.creditsLeft, 2);
+  assert.match(trimmed.messages[5].content, /^\*\*Deeper reading from amaphupho\*\*\n\n\(amaphupho's reading was shown to the visitor on the page/);
+  const plain = { messages: [{ role: "user", content: dream }], tools: FRONT };
+  assert.equal(withoutReadings(plain), plain);
+
+  // Under a symbol reading the page adds the button, once, whatever the AI model wrote.
+  const read = { messages: afterDictionary, tools: FRONT, onContentDelta: (text) => streamed.push(text) };
+  const streamed = [];
+  const reply = addDeeperButton({ content: "Here is what the dictionary says.", toolCalls: [], finishReason: "stop" }, read, on);
+  assert.equal(reply.content, `Here is what the dictionary says.\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`);
+  assert.deepEqual(streamed, [`\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`]);
+  assert.equal(addDeeperButton(reply, read, on).content, reply.content);
+  assert.deepEqual(streamed.length, 1);
+  const untouched = (made, request, options) => addDeeperButton({ ...made }, request, options).content === made.content;
+  assert.equal(untouched({ content: "Here.", toolCalls: [], finishReason: "stop" }, read, { deeper: false }), true, "switched off");
+  assert.equal(untouched({ content: "", toolCalls: [{ function: { name: DICTIONARY } }], finishReason: "tool_calls" }, read, on), true, "a tool call");
+  assert.equal(untouched({ content: "Hello.", toolCalls: [], finishReason: "stop" }, plain, on), true, "no reading in this turn");
+  assert.equal(untouched({ content: "Saved.", toolCalls: [], finishReason: "stop" }, { messages: afterDictionary, tools: KEEPER_TOOLS }, on), true, "another agent");
+  const declined = [...asked.slice(0, 1), { role: "tool", name: DICTIONARY, content: "The user declined to contact the dictionary." }];
+  assert.equal(untouched({ content: "No reading.", toolCalls: [], finishReason: "stop" }, { messages: declined, tools: FRONT }, on), true, "the dictionary was not asked");
+
+  // Wired into the model client: with a key, the model is not called for the action's result.
+  let modelCalls = 0;
+  class FakeClient {
+    constructor() { this.baseUrl = "https://api.otari.ai/api/v1"; }
+    async chat() { modelCalls += 1; return { content: "from the model", toolCalls: [], finishReason: "stop" }; }
+  }
+  installNormalMode(FakeClient);
+  const client = new FakeClient();
+  assert.equal((await client.chat({ messages: [{ role: "user", content: "hello" }], tools: FRONT })).content, "from the model");
+  assert.equal(modelCalls, 1);
+  // Switched off as shipped: the result of the action is still answered by the page.
+  const shownOff = await client.chat({ messages: done, tools: FRONT });
+  assert.equal(shownOff.content, NOT_OPEN);
+  assert.equal(modelCalls, 1);
 });
 
 test("an agent answers in at most two steps and never repeats a tool", () => {
@@ -383,7 +555,8 @@ test("the wrapper answers only without a key, and passes a key's calls through",
 /** What the assistant does first with a message: its first step, in a few words. */
 function firstStep(said, history = [], tools = FRONT) {
   const messages = [{ role: "system", content: "rules" }, ...history.map((content) => ({ role: "user", content })), { role: "user", content: said }];
-  const reply = planReply({ messages, tools });
+  // How a message is read does not depend on the switch, so it is tested with a deeper reading on.
+  const reply = planReply({ messages, tools }, { deeper: true });
   if (!reply.toolCalls.length) return "says";
   const made = reply.toolCalls[0].function;
   const args = JSON.parse(made.arguments);

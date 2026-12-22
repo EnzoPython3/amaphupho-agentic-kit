@@ -24,6 +24,7 @@
           <a href="#journal">Journal</a>
           <a href="#privacy">Privacy</a>
           <a href="#contact">Contact</a>
+          <a class="nav-code" href="https://github.com/EnzoPython3/amaphupho-agentic-kit" target="_blank" rel="noopener" aria-label="Code on GitHub, opens in a new tab"><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="18" height="18"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Code</a>
         </nav>
       </header>
 
@@ -35,8 +36,6 @@
             <p class="lede">Type a dream, or a few symbols, in the box below. Only symbol names go to the dream symbol dictionary, after you agree.</p>
             <div class="hero-actions">
               <a class="btn" id="cta-dream" href="#agent-app">Tell a dream</a>
-              <a class="btn secondary" id="cta-deeper" href="https://www.amaphupho.co.za/" target="_blank" rel="noopener noreferrer">Get a deeper reading</a>
-              <p class="muted hero-note">Opens amaphupho.co.za in a new tab. Nothing is sent with it.</p>
             </div>
           </div>
           <p class="mode-row" id="assistant-status" role="status">
@@ -44,16 +43,18 @@
             <span id="mode-line">One moment.</span>
           </p>
           <div id="agent-app">
-            <div data-ns-slot="header"></div>
-            <div class="assistant-panels">
-              <div data-ns-slot="chat"></div>
-              <div data-ns-slot="agents"></div>
+            <div class="chat-card">
+              <div data-ns-slot="header"></div>
+              <div class="assistant-panels">
+                <div data-ns-slot="chat"></div>
+                <div data-ns-slot="agents"></div>
+              </div>
             </div>
             <div class="key-help" id="key-help">
               <h2>Want an AI model to write the replies? (optional)</h2>
               <p class="key-state" id="key-state">No key is set. Normal mode needs none.</p>
               <p>Open AI model settings, paste your key and press Save and start. Or press Connect with Otari and there is nothing to paste. With a key, you can ask for replies in isiZulu or Sesotho; the symbol readings stay in English.</p>
-              <p class="muted">Your key is saved in this browser only and goes only to the AI provider you pick, such as Otari (api.otari.ai). It is never sent to amaphupho or the dream symbol dictionary. Anyone who uses this browser could see it. Delete setup, under Advanced settings, removes the saved key. Close this tab as well to stop a key that is already in use.</p>
+              <p class="muted">Your key is saved in this browser only and goes only to the AI provider you pick, such as Otari (api.otari.ai). It is never sent to amaphupho or the dream symbol dictionary. Anyone who uses this browser could see it. Delete setup, under Manage this setup, removes the saved key. Close this tab as well to stop a key that is already in use.</p>
               <p class="key-open"><a class="btn secondary" id="open-settings" href="#settings-details">Open AI model settings</a></p>
             </div>
             <details class="settings-drawer" id="settings-details">
@@ -111,11 +112,10 @@
           <p class="privacy-note" id="no-cookies">No cookies and no tracking. Your notes, and a key if you add one, are kept in this browser's own storage.</p>
           <div class="panel visit">
             <h2>How a visit works</h2>
-            <ol class="steps">
+            <ol class="steps" role="list">
               <li>Type a dream, or a few symbols, in the assistant box.</li>
               <li>A card asks before the dream symbol dictionary is contacted. It shows the names that will be sent, such as <em>snakes, water</em>.</li>
               <li>Read the short notes that come back. Say <em>save it</em> to keep your words in your private journal.</li>
-              <li>For a deeper reading, press <em>Get a deeper reading</em> at the top of the page. It opens amaphupho.co.za in a new tab and nothing is sent with it. Asking for one in the chat works too, and the page asks first.</li>
             </ol>
           </div>
         </section>
@@ -137,7 +137,7 @@
                 <div class="form-actions">
                   <button class="btn" type="submit">Send me news</button>
                 </div>
-                <p class="muted">Get news about amaphupho by email. We use your address only for that. To stop, email support@amaphupho.co.za. Your address goes to Cloudflare, which hosts this site. It is separate from the chat and the journal.</p>
+                <p class="muted">Get news about amaphupho by email. Unsubscribe any time. Your address is stored with Cloudflare, which hosts this site.</p>
               </form>
             </article>
           </div>
@@ -151,7 +151,6 @@
           <a href="https://agentic-dictionary.amaphupho.co.za/">Dream symbol dictionary</a>
           <a href="#contact">Contact</a>
           <a href="https://enzosnyman.com">Made by Enzo Snyman</a>
-          <a href="https://github.com/EnzoPython3/amaphupho-agentic-kit">See the code</a>
         </p>
       </footer>
     </div>
