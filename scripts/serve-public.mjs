@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Serve the public/ folder with the same header result as netlify.toml.
+// Serve the public/ folder with the same header result as netlify.toml
+// and public/_headers.
 // On Netlify, a /* header stays on the bridge, so the edge function drops
 // X-Frame-Options there. This server sends that finished result directly.
 //
@@ -87,6 +88,8 @@ async function fileFor(root, urlPath) {
     return null;
   }
   if (decoded.includes("\0")) return null;
+  // The host reads these two files and never serves them.
+  if (/(^|\/)_(headers|redirects)$/.test(decoded)) return null;
   const rewritten = rewrite(decoded);
   const candidates = [rewritten];
   if (rewritten === "/" || rewritten.endsWith("/")) {

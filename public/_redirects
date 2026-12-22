@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Cloudflare serves each file at exactly its own path, so the two pages are
+# mapped here. The discovery JSON under .well-known is served as it is.
+/ /index.html 200
+/agentic/ /agentic/index.html 200
+/agentic /agentic/ 301

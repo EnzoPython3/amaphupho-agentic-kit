@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Headers for the dictionary peer on Cloudflare. Same result as netlify.toml.
+# A * here matches every depth. When two rules set the same header the values
+# are joined, so each header is set once per path, or removed first with "!".
+
+# no-transform stops the host changing the pages, so no script is ever added.
+/*
+  Access-Control-Allow-Origin: *
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.otari.ai https://eu.api.otari.ai https://otari.ai https://openrouter.ai; frame-ancestors 'none'; base-uri 'self'
+
+# The host names the kind of file but not how its letters are stored, so say it.
+/
+  Content-Type: text/html; charset=utf-8
+
+/dream_symbol_lexicon
+  Content-Type: text/html; charset=utf-8
+
+/dream_symbol_lexicon/
+  Content-Type: text/html; charset=utf-8
+
+/*.html
+  Content-Type: text/html; charset=utf-8
+
+/*.css
+  Content-Type: text/css; charset=utf-8
+
+/*.js
+  Content-Type: application/javascript; charset=utf-8
+
+/*.hocon
+  Content-Type: application/octet-stream
+
+/.well-known/*
+  Content-Type: application/json; charset=utf-8
+  Cross-Origin-Resource-Policy: cross-origin
+
+/well-known/*
+  Content-Type: application/json; charset=utf-8
+  Cross-Origin-Resource-Policy: cross-origin
+
+/runtime/sandbox-worker.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'
+
+# The action bridge is the only path another site may frame.
+/bridge/*
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; frame-ancestors *

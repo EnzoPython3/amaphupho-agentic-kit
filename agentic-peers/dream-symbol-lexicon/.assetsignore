@@ -1,0 +1,11 @@
+# Files in this folder that are not part of the site.
+.assetsignore
+.cloudflare
+.gitignore
+.wrangler
+cloudflare.config.ts
+fetch-runtime.mjs
+lexicon.test.mjs
+netlify
+netlify.toml
+node_modules

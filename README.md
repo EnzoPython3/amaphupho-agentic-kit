@@ -15,7 +15,7 @@ The app site opens on the dream assistant. The visitor types a dream, or a few s
 - An explicit consent card appears before the assistant contacts the dream symbol dictionary, which is a second site. The card appears every time: the page does not keep an earlier yes, and it hides the runtime's "Always allow" button.
 - Only symbol names, never the raw dream, are sent across origins. The page checks this in code before the card appears.
 - The private journal is optional. It is an open section directly below the assistant. It stays in the visitor's browser (`localStorage`). Saving a note asks for nothing and sends nothing.
-- The page also has an optional email box for news, in the Support and updates section. It is a plain Netlify form (`public/index.html`, `public/agentic/index.html`) that posts to this site's own host, with no script. It sits inside `data-nsdeploy-ignore`, so the assistant is given no tool for it, and it is separate from the chat and the journal. Nothing typed in the chat or journal goes with it.
+- The page also has an optional email box for news, in the Support and updates section. It is a plain form (`public/index.html`, `public/agentic/index.html`) with no script. It posts to a small sign-up saver (`cloudflare/updates/`), which keeps the address and the date in a private store in the site owner's Cloudflare account and sends the visitor to the thanks page. The saver sets no cookie and keeps no log. It sits inside `data-nsdeploy-ignore`, so the assistant is given no tool for it, and it is separate from the chat and the journal. Nothing typed in the chat or journal goes with it.
 - A deeper reading happens on amaphupho.co.za. The Get a deeper reading button at the top of the page, and the link in the chat replies, are plain links that open amaphupho.co.za in a new tab with no referrer, so they need no card. When the visitor types the request in the chat instead, the page asks first with a card. Nothing from the page is sent with it.
 - **Normal mode** works with no API key. AI model settings stay available if a visitor wants to connect Otari or another provider.
 
@@ -68,24 +68,50 @@ node scripts/fetch-runtime.mjs
 
 The pin is `02f289a73da34ddc8531c405af547fb9a9dff85c` in `scripts/fetch-runtime.mjs`. Do not edit the copied files.
 
-## Hosting the two Netlify sites
+## Hosting the two sites
 
-Deploy the two sites together. This version uses a newer runtime, in which the dictionary's reader agent must list its lookup tool. An app on this version that asks a dictionary site still on the old version gets no reading, and tells the visitor to try again later.
+The two sites are hosted on Cloudflare as static files. No code of ours runs on the host for either site. Publish the two sites together. This version uses a newer runtime, in which the dictionary's reader agent must list its lookup tool. An app on this version that asks a dictionary site still on the old version gets no reading, and tells the visitor to try again later.
 
 The live sites are:
 
 - App: `https://agentic.amaphupho.co.za`
 - Dictionary peer: `https://agentic-dictionary.amaphupho.co.za`
+- Sign-up saver for the email updates box: `https://agentic-updates.amaphupho.co.za`
 
-**App site.** Root `netlify.toml` publishes `public/`. The build fetches the runtime. Discovery JSON is also stored without the leading dot, and `/.well-known/*` and `/agentic/.well-known/*` rewrite to those copies. CORS `Access-Control-Allow-Origin: *` is set on `/`, `/agentic/*`, `/.well-known/*` and `/well-known/*`. Other pages send `X-Frame-Options: DENY`. The bridge does not: `netlify/edge-functions/bridge-framing.js` opens framing on `/agentic/bridge/*`.
+Publishing uses the Cloudflare CLI, `cf` (`npm install --global cf`, then `cf auth login`). Each site has a `cloudflare.config.ts` that names it and its address.
 
-**Dictionary peer.** Create a second Netlify site with:
+**App site.** Root `cloudflare.config.ts` publishes `public/`:
 
-- Base directory: `agentic-peers/dream-symbol-lexicon`
-- Publish directory: `.`
-- Build command: `node fetch-runtime.mjs`
+```shell
+node scripts/fetch-runtime.mjs
+cf deploy ./public
+```
 
-That folder has its own `netlify.toml` and bridge edge function.
+`public/_headers` holds the headers. CORS `Access-Control-Allow-Origin: *` is set on `/`, `/agentic/*`, `/.well-known/*` and `/well-known/*`. Every page sends `X-Frame-Options: DENY` except the bridge under `/agentic/bridge/*`, which is the only path another site may frame. `Cache-Control` carries `no-transform`, so the host never changes a page and adds no script. `public/_redirects` maps `/` and `/agentic/` to their `index.html`; every other file is served at exactly its own path.
+
+**Dictionary peer.** A second site, published from its own folder:
+
+```shell
+cd agentic-peers/dream-symbol-lexicon
+node fetch-runtime.mjs
+cf deploy .
+```
+
+That folder has its own `cloudflare.config.ts`, `_headers` and `_redirects`. `.assetsignore` keeps the files that are not part of the site off the host.
+
+**Sign-up saver.** A small Worker in `cloudflare/updates/`:
+
+```shell
+cd cloudflare/updates
+npm ci
+cf deploy
+```
+
+It takes the form only from the app's own address, checks the address looks like an email address, and saves `{ email, at }` under the key `signup:<email>` in a Workers KV store that is made on the first publish. To read the list, find the store with `cf kv namespaces list`, then run `cf kv keys list --namespace-id <id>`. Its tests are `agentic/updates-signup.test.mjs` (run by `npm test`) and `cloudflare/updates/test/` (run in the Workers runtime with `npm test` in that folder).
+
+**A test copy.** Add `--mode test` to any of the three `cf deploy` commands. That publishes a separate copy at a `workers.dev` address and leaves the live site alone.
+
+**Netlify.** The sites ran on Netlify before, and the two `netlify.toml` files and bridge edge functions are kept so that still works: the app site publishes `public/` with the build command in the root `netlify.toml`, and the dictionary is a second Netlify site with base directory `agentic-peers/dream-symbol-lexicon`. A Netlify build removes the Cloudflare `_headers` and `_redirects` files, because Netlify would read them as well. The email updates box needs the sign-up saver on either host.
 
 **Peer origin.** The app currently allows `https://agentic-dictionary.amaphupho.co.za`. If the peer URL changes, put that origin in `peer-origin.json` and run:
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Point the app site at the dictionary peer origin in peer-origin.json.
-// Run this after you deploy the peer to its own Netlify URL.
+// Run this after you deploy the peer to its own address.
 
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -9,7 +9,7 @@ const root = process.cwd();
 const originFile = path.join(root, "peer-origin.json");
 
 function usage() {
-  console.error("Usage: node scripts/set-peer-origin.mjs [https://your-peer.netlify.app]");
+  console.error("Usage: node scripts/set-peer-origin.mjs [https://your-peer.example]");
 }
 
 function normalize(origin) {
@@ -41,6 +41,7 @@ if (requested) {
 
 const files = [
   "netlify.toml",
+  "public/_headers",
   "scripts/serve-public.mjs",
   "public/agentic/agent-manifest.json",
   "public/agentic/amaphupho.hocon",

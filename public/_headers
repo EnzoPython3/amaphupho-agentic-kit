@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+# Headers for the app site on Cloudflare. Same result as netlify.toml.
+# A * here matches every depth. When two rules set the same header the values
+# are joined, so each header is set once per path, or removed first with "!".
+# The dictionary peer origin lives in peer-origin.json. After you change it, run:
+#   node scripts/set-peer-origin.mjs
+
+# no-transform stops the host changing the pages, so no script is ever added.
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://agentic-dictionary.amaphupho.co.za https://api.otari.ai https://eu.api.otari.ai https://otari.ai https://openrouter.ai; frame-src 'self' https://agentic-dictionary.amaphupho.co.za; base-uri 'self'; frame-ancestors 'none'
+
+# Stage 1 discovery can start at the site root, so / must send CORS too.
+/
+  Content-Type: text/html; charset=utf-8
+  Access-Control-Allow-Origin: *
+
+/agentic/
+  Content-Type: text/html; charset=utf-8
+
+# The host names the kind of file but not how its letters are stored, so say it.
+/*.html
+  Content-Type: text/html; charset=utf-8
+
+/*.css
+  Content-Type: text/css; charset=utf-8
+
+/*.js
+  Content-Type: application/javascript; charset=utf-8
+
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+
+/*.hocon
+  Content-Type: application/octet-stream
+
+/.well-known/*
+  Content-Type: application/json; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cross-Origin-Resource-Policy: cross-origin
+
+/well-known/*
+  Content-Type: application/json; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cross-Origin-Resource-Policy: cross-origin
+
+# cross-origin is only under /agentic/, so another site can read the network files.
+/agentic/*
+  Access-Control-Allow-Origin: *
+  Cross-Origin-Resource-Policy: cross-origin
+
+/agentic/.well-known/*
+  Content-Type: application/json; charset=utf-8
+
+/agentic/well-known/*
+  Content-Type: application/json; charset=utf-8
+
+/agentic/runtime/sandbox-worker.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'
+
+# The action bridge is the only path another site may frame.
+/agentic/bridge/*
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; frame-ancestors *

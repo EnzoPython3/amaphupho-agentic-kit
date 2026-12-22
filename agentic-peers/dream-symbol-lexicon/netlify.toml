@@ -6,7 +6,9 @@
 
 [build]
   publish = "."
-  command = "node fetch-runtime.mjs"
+  # _headers, _redirects and the files next to them are for Cloudflare. Netlify
+  # would read them too and send some headers twice, so a Netlify build removes them.
+  command = "node fetch-runtime.mjs && rm -f _headers _redirects .assetsignore cloudflare.config.ts"
 
 [build.environment]
   NODE_VERSION = "22"
