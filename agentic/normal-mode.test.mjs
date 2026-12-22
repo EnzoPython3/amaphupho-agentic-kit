@@ -452,9 +452,10 @@ test("with a key: the page answers the deeper reading steps itself and keeps the
   const client = new FakeClient();
   assert.equal((await client.chat({ messages: [{ role: "user", content: "hello" }], tools: FRONT })).content, "from the model");
   assert.equal(modelCalls, 1);
-  // Switched off as shipped: the result of the action is still answered by the page.
-  const shownOff = await client.chat({ messages: done, tools: FRONT });
-  assert.equal(shownOff.content, NOT_OPEN);
+  // Switched on as shipped: the reading is shown by the page, word for word, without the AI model.
+  const shownOn = await client.chat({ messages: done, tools: FRONT });
+  assert.equal(shownOn.content.includes(READING), true);
+  assert.equal(shownOn.content.includes("from the model"), false);
   assert.equal(modelCalls, 1);
 });
 

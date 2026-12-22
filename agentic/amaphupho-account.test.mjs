@@ -61,9 +61,9 @@ async function signIn(page, body = { access_token: PASS, expires_in: 1800, credi
   return { address, result };
 }
 
-test("as shipped, a deeper reading is switched off and nothing can be sent", async () => {
-  assert.equal(ACCOUNT_BASE, "");
-  assert.equal(deeperReadingOpen(), false);
+test("as shipped, a deeper reading points at amaphupho only, and an empty address switches it off", async () => {
+  assert.equal(ACCOUNT_BASE, "https://www.amaphupho.co.za");
+  assert.equal(deeperReadingOpen(), true);
   const page = tab();
   const off = { ...page.over, base: "" };
   assert.equal(await signInAddress(DREAM, "/", off), "");

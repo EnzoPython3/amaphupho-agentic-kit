@@ -16,7 +16,7 @@
  * this site: nothing in this file then sends anything. It is a fixed value in this file; no
  * address, setting or message can point the page at another server.
  */
-export const ACCOUNT_BASE = "";
+export const ACCOUNT_BASE = "https://www.amaphupho.co.za";
 
 /** The page amaphupho sends the visitor back to. amaphupho lists this address exactly. */
 export const RETURN_PATH = "/agentic/amaphupho-return.html";
