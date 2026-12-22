@@ -7,7 +7,9 @@
 
 [build]
   publish = "public"
-  command = "node scripts/fetch-runtime.mjs"
+  # public/_headers and public/_redirects are for Cloudflare. Netlify would read
+  # them too and send some headers twice, so a Netlify build removes them.
+  command = "node scripts/fetch-runtime.mjs && rm -f public/_headers public/_redirects"
 
 [build.environment]
   NODE_VERSION = "22"

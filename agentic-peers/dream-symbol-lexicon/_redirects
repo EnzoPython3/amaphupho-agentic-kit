@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Cloudflare serves each file at exactly its own path, so the page is mapped
+# here. The network URL is /dream_symbol_lexicon; opening it in a browser
+# should show this site, not a 404.
+/ /index.html 200
+/dream_symbol_lexicon /index.html 200
+/dream_symbol_lexicon/ /index.html 200

@@ -10,6 +10,14 @@ const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const home = read("public/index.html");
 const assistantPage = read("public/agentic/index.html");
+const appConfig = read("cloudflare.config.ts");
+const saverConfig = read("cloudflare/updates/cloudflare.config.ts");
+/** The sign-up saver's own address, the page it listens to and where it sends the visitor. */
+const saver = {
+  domain: saverConfig.match(/domains: \["([^"]+)"\]/)[1],
+  origins: saverConfig.match(/ALLOWED_ORIGINS: bindings\.text\("([^"]+)"\)/)[1],
+  thanks: saverConfig.match(/THANKS_URL: bindings\.text\("([^"]+)"\)/)[1],
+};
 
 /** The words a visitor can see: tags, scripts and attributes taken out. */
 function visible(html) {
@@ -134,7 +142,7 @@ test("the thanks page has one heading and a way back to the assistant", () => {
   assert.match(thanks, /<footer class="site-footer">/);
 });
 
-test("the updates form is a plain Netlify form that the assistant cannot reach", () => {
+test("the updates form is a plain form to the sign-up saver that the assistant cannot reach", () => {
   for (const html of [home, assistantPage]) {
     const contact = block(html, "contact", "section");
     assert.match(contact, /href="mailto:support@amaphupho\.co\.za"/);
@@ -142,18 +150,21 @@ test("the updates form is a plain Netlify form that the assistant cannot reach",
     const form = block(contact, "updates-form-card", "article");
     assert.match(form, /^<article[^>]*\bdata-nsdeploy-ignore\b/);
     const tag = form.match(/<form\b[^>]*>/)[0];
-    for (const part of ['name="updates"', 'method="POST"', 'action="/thanks.html"', 'data-netlify="true"']) assert.equal(tag.includes(part), true, part);
-    assert.match(form, /<input type="hidden" name="form-name" value="updates">/);
-    assert.match(tag, /netlify-honeypot="bot-field"/);
-    assert.match(form, /name="bot-field"/);
+    for (const part of ['name="updates"', 'method="POST"', `action="https://${saver.domain}/"`]) assert.equal(tag.includes(part), true, part);
+    assert.doesNotMatch(form, /netlify/i);
+    assert.match(form, /<p class="trap" hidden>.*name="bot-field"/);
     assert.match(form, /<input id="updates-email" name="email" type="email" required/);
     assert.match(form, /<label for="updates-email">/);
     assert.doesNotMatch(contact, /<script\b/);
     assert.equal((html.match(/<form\b/g) || []).length, 2, "only the journal form and the updates form");
-    assert.match(visible(contact), /Get news about amaphupho by email\. We use your address only for that\. To stop, email support@amaphupho\.co\.za\. Your address goes to Netlify, which hosts this site\. It is separate from the chat and the journal\./);
+    assert.match(visible(contact), /Get news about amaphupho by email\. We use your address only for that\. To stop, email support@amaphupho\.co\.za\. Your address goes to Cloudflare, which hosts this site\. It is separate from the chat and the journal\./);
     assert.match(html, /<a href="#contact">Contact<\/a>/);
   }
   assert.match(read("public/agentic/site.js"), /Nothing you type in the chat or journal leaves this browser, except symbol names after you agree on a card\./);
+  // The saver takes the form only from the app's own address, and sends the visitor back to it.
+  assert.equal(saver.origins, "https://agentic.amaphupho.co.za");
+  assert.equal(saver.thanks, "https://agentic.amaphupho.co.za/thanks.html");
+  assert.equal(appConfig.includes('domains: ["agentic.amaphupho.co.za"]'), true);
 });
 
 test("no cookies: the privacy line is on both pages and nothing in the code can set one", () => {
@@ -162,9 +173,84 @@ test("no cookies: the privacy line is on both pages and nothing in the code can 
   }
   const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "agentic-peers/dream-symbol-lexicon/site.js"];
   for (const file of code) assert.doesNotMatch(read(file), /document\.cookie/, `${file} touches document.cookie`);
-  for (const file of ["netlify.toml", "agentic-peers/dream-symbol-lexicon/netlify.toml"]) {
+  const hosting = ["netlify.toml", "agentic-peers/dream-symbol-lexicon/netlify.toml", "public/_headers", "agentic-peers/dream-symbol-lexicon/_headers", "cloudflare/updates/src/signup.js", "cloudflare/updates/src/index.ts"];
+  for (const file of hosting) {
     assert.doesNotMatch(read(file), /set-cookie/i, `${file} sets a cookie`);
   }
+});
+
+// Cloudflare reads _headers. It must give the same result as netlify.toml.
+function headerRules(file) {
+  const rules = new Map();
+  let current = null;
+  for (const line of read(file).split("\n")) {
+    if (!line.trim() || line.startsWith("#")) continue;
+    if (!/^\s/.test(line)) {
+      current = [];
+      assert.equal(rules.has(line.trim()), false, `${file}: ${line.trim()} is listed twice`);
+      rules.set(line.trim(), current);
+    } else {
+      current.push(line.trim());
+    }
+  }
+  return rules;
+}
+
+function netlifyHeader(file, path, name) {
+  const section = read(file).split("[[headers]]").find((part) => part.includes(`for = "${path}"`));
+  return section.match(new RegExp(`${name} = "([^"]*)"`))[1];
+}
+
+test("Cloudflare headers: same policy as Netlify, pages are never changed, only the bridge may be framed", () => {
+  const sites = [
+    { headers: "public/_headers", netlify: "netlify.toml", base: "/agentic/" },
+    { headers: "agentic-peers/dream-symbol-lexicon/_headers", netlify: "agentic-peers/dream-symbol-lexicon/netlify.toml", base: "/" },
+  ];
+  for (const site of sites) {
+    const rules = headerRules(site.headers);
+    const all = rules.get("/*");
+    const csp = (name) => netlifyHeader(site.netlify, name, "Content-Security-Policy");
+    assert.equal(all.includes(`Content-Security-Policy: ${csp("/*")}`), true, `${site.headers}: the site policy matches netlify.toml`);
+    for (const line of ["X-Frame-Options: DENY", "X-Content-Type-Options: nosniff", "Referrer-Policy: strict-origin-when-cross-origin", "Cache-Control: public, max-age=0, must-revalidate, no-transform"]) {
+      assert.equal(all.includes(line), true, `${site.headers}: ${line}`);
+    }
+    // A header set by two matching rules is sent twice, so the special paths drop it first.
+    const bridge = rules.get(`${site.base}bridge/*`);
+    assert.deepEqual(bridge, ["! X-Frame-Options", "! Content-Security-Policy", `Content-Security-Policy: ${csp(`${site.base}bridge/*`)}`]);
+    assert.match(bridge[2], /frame-ancestors \*$/);
+    const sandbox = rules.get(`${site.base}runtime/sandbox-worker.js`);
+    assert.deepEqual(sandbox, ["! Content-Security-Policy", `Content-Security-Policy: ${csp(`${site.base}runtime/sandbox-worker.js`)}`]);
+    // Nothing else may be framed.
+    for (const [path, lines] of rules) {
+      if (path === `${site.base}bridge/*`) continue;
+      assert.equal(lines.some((line) => /^! X-Frame-Options|frame-ancestors \*/.test(line)), false, `${site.headers}: ${path} must not be framed`);
+    }
+    // CORS is set once for any path, never twice.
+    const cors = [...rules].filter(([, lines]) => lines.includes("Access-Control-Allow-Origin: *")).map(([path]) => path);
+    assert.deepEqual(cors, site.base === "/" ? ["/*"] : ["/", "/.well-known/*", "/well-known/*", "/agentic/*"]);
+  }
+  const origin = JSON.parse(read("peer-origin.json")).origin;
+  assert.equal(headerRules("public/_headers").get("/*").find((line) => line.startsWith("Content-Security-Policy")).split(origin).length, 3, "the app policy names the dictionary twice");
+  assert.match(read("scripts/set-peer-origin.mjs"), /"public\/_headers"/);
+});
+
+test("Cloudflare serves each file at its own path and maps the pages by hand", () => {
+  const lines = (file) => read(file).split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.deepEqual(lines("public/_redirects"), ["/ /index.html 200", "/agentic/ /agentic/index.html 200", "/agentic /agentic/ 301"]);
+  assert.deepEqual(lines("agentic-peers/dream-symbol-lexicon/_redirects"), ["/ /index.html 200", "/dream_symbol_lexicon /index.html 200", "/dream_symbol_lexicon/ /index.html 200"]);
+  for (const file of ["cloudflare.config.ts", "agentic-peers/dream-symbol-lexicon/cloudflare.config.ts"]) {
+    const config = read(file);
+    assert.match(config, /htmlHandling: "none"/, file);
+    assert.match(config, /notFoundHandling: "404-page"/, file);
+    assert.match(config, /observability: \{ enabled: false \}/, file);
+    assert.doesNotMatch(config, /^import /m, `${file} needs no package`);
+  }
+  // Files that are not part of the dictionary site stay off the host.
+  const ignored = lines("agentic-peers/dream-symbol-lexicon/.assetsignore");
+  for (const name of ["cloudflare.config.ts", "fetch-runtime.mjs", "lexicon.test.mjs", "netlify", "netlify.toml"]) assert.equal(ignored.includes(name), true, name);
+  // A Netlify build must not read the Cloudflare files as well.
+  assert.match(read("netlify.toml"), /rm -f public\/_headers public\/_redirects"/);
+  assert.match(read("agentic-peers/dream-symbol-lexicon/netlify.toml"), /rm -f _headers _redirects /);
 });
 
 test("outside links are https, not nofollow, and safe in a new tab; the dictionary link follows peer-origin.json", () => {
