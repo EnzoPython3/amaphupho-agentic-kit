@@ -6,6 +6,8 @@ import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEEPER_BUTTON,
+  DEEPER_NOTE,
   DICTIONARY,
   HANDOFF,
   KEEPER,
@@ -276,7 +278,9 @@ test("the deeper reading is offered only when asked for, and saying no is fine",
   const no = runPage("I would like a deeper reading.", { confirm: false });
   assertPlain(no.answer);
   assert.match(no.answer, /Nothing was opened and nothing was sent/);
-  assert.match(no.answer, /\[get a deeper reading\]\(https:\/\/www\.amaphupho\.co\.za\/\)/);
+  assert.match(no.answer, /The button is here whenever you like\.\n\n\[Get a deeper reading\]\(https:\/\/www\.amaphupho\.co\.za\/\)$/);
+  const yes = runPage("I would like a deeper reading.");
+  assert.match(yes.answer, /You sign up or sign in on amaphupho\.co\.za and tell your dream there\./);
 
   for (const said of [BUG_SENTENCE, "I was going deeper into the water with the cattle", "snakes, water", "What have I written in my journal?", "save this: a river", "hello"]) {
     const page = runPage(said);
@@ -284,6 +288,31 @@ test("the deeper reading is offered only when asked for, and saying no is fine",
   }
   const long = runPage(`I would like a deeper reading. ${"word ".repeat(80)}`);
   assert.equal(long.calls[0].args.visitorWords.length <= 200, true);
+});
+
+test("a reading ends with one button for a deeper reading, and nothing offers it before a dream", () => {
+  assert.equal(DEEPER_BUTTON, "[Get a deeper reading](https://www.amaphupho.co.za/)");
+  assert.equal(DEEPER_NOTE, "For a deeper reading, carry on at amaphupho.co.za, where you sign up or sign in. Nothing from this page is sent with it.");
+  const link = /\]\(https:\/\/www\.amaphupho\.co\.za\/\)/g;
+  for (const said of [BUG_SENTENCE, "snakes, water", "Last night I walked with my grandmother to the river and we saw cattle in the water."]) {
+    const page = runPage(said);
+    // The note, then the button on a line of its own, as the last thing in the reply.
+    assert.equal(page.answer.endsWith(`\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`), true, said);
+    assert.equal((page.answer.match(link) || []).length, 1, said);
+    assertPlain(page.answer);
+  }
+  // No reading yet: no button. The page draws every link to that address as a button, so none may sit inside a sentence.
+  for (const said of ["hello", "", "I dreamed about my grandmother's car", "What have I written in my journal?", "Which symbols come back in my journal?", "save this: a river beside the house"]) {
+    assert.doesNotMatch(runPage(said).answer, /amaphupho\.co\.za|deeper reading/i, said);
+  }
+  const declined = runPage("snakes, water", { consent: "decline" });
+  assert.doesNotMatch(declined.answer, link);
+  for (const answer of [runPage("I would like a deeper reading.").answer, runPage("I would like a deeper reading.", { confirm: false }).answer]) {
+    for (const found of answer.matchAll(/\[[^\]]*\]\(https:\/\/www\.amaphupho\.co\.za\/\)/g)) {
+      assert.equal(found[0], DEEPER_BUTTON);
+      assert.equal(answer.endsWith(`\n\n${DEEPER_BUTTON}`), true);
+    }
+  }
 });
 
 test("an agent answers in at most two steps and never repeats a tool", () => {

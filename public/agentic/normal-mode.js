@@ -32,6 +32,12 @@ const ASK_LIST = "List the notes in the journal.";
 const ASK_PATTERNS = "Count the symbols that come back in the journal.";
 const ASK_SAVE = "Save this note, using these exact words: ";
 
+// Under a reading, the chat shows one button for a deeper reading. It is a plain link the page
+// draws as a button; the visitor's own press opens amaphupho.co.za, and nothing is sent with it.
+export const DEEPER_NOTE = "For a deeper reading, carry on at amaphupho.co.za, where you sign up or sign in. Nothing from this page is sent with it.";
+export const DEEPER_BUTTON = `[Get a deeper reading](${DEEPER_READING_URL})`;
+const DEEPER_FAILED = `The deeper reading could not be opened just now. Nothing was sent. You can open amaphupho.co.za yourself with this button.\n\n${DEEPER_BUTTON}`;
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // How the visitor's wishes are told apart from a dream. Each wish must open a sentence the way
@@ -413,7 +419,7 @@ function lastTold(earlier) {
 
 function help(greeting) {
   const names = joinWords(SYMBOL_IDS.map((name) => `**${name}**`));
-  const can = `You can also ask what is in your journal, ask me to save a note, or [get a deeper reading on amaphupho.co.za](${DEEPER_READING_URL}).`;
+  const can = "You can also ask what is in your journal, or ask me to save a note.";
   if (greeting) {
     return `Hello. I am the amaphupho dream assistant. Tell me a dream, or a few symbols, and I will ask the dream symbol dictionary about the ones it knows: ${names}.\n\n${can}`;
   }
@@ -441,14 +447,14 @@ function dictionaryAnswer(turn, result) {
   // No names on record (an answer that came without a request): give the words alone.
   if (!names.length) return text;
   const stayed = onlyNames(turn.said) ? "" : " The rest of what you wrote stayed in this browser.";
-  const next = onlyNames(turn.said)
-    ? `[Get a deeper reading](${DEEPER_READING_URL}) to carry on at amaphupho.co.za.`
-    : `Say **save it** to keep your words in your private journal here, or [get a deeper reading](${DEEPER_READING_URL}) to carry on at amaphupho.co.za.`;
+  const next = onlyNames(turn.said) ? "" : " Say **save it** to keep your words in your private journal here.";
   return [
     `Here is what the dream symbol dictionary says about ${joinWords(names.map((name) => `**${name}**`))}.`,
     text,
     `Only the ${names.length === 1 ? "name" : "names"} ${listed} ${names.length === 1 ? "was" : "were"} given to the dictionary, after you agreed.${stayed}`,
-    `These are short notes to reflect on, not predictions. ${next}`,
+    `These are short notes to reflect on, not predictions.${next}`,
+    DEEPER_NOTE,
+    DEEPER_BUTTON,
   ].join("\n\n");
 }
 
@@ -460,16 +466,16 @@ function keeperRelay(result) {
 
 function handoffAnswer(result) {
   if (unanswered(result.content)) {
-    return `The deeper reading could not be opened just now. Nothing was sent. You can also open [amaphupho.co.za](${DEEPER_READING_URL}) yourself.`;
+    return DEEPER_FAILED;
   }
   const { status } = receiptOf(result.content);
   if (status === "succeeded") {
-    return "amaphupho.co.za is opening in a new tab. Nothing from this page was sent with it: not your dream, not your journal, not this chat. You sign in on amaphupho.co.za and tell your dream there.";
+    return "amaphupho.co.za is opening in a new tab. Nothing from this page was sent with it: not your dream, not your journal, not this chat. You sign up or sign in on amaphupho.co.za and tell your dream there.";
   }
   if (status === "cancelled") {
-    return `No problem. Nothing was opened and nothing was sent. You can [get a deeper reading](${DEEPER_READING_URL}) whenever you like.`;
+    return `No problem. Nothing was opened and nothing was sent. The button is here whenever you like.\n\n${DEEPER_BUTTON}`;
   }
-  return `The deeper reading could not be opened just now. Nothing was sent. You can also open [amaphupho.co.za](${DEEPER_READING_URL}) yourself.`;
+  return DEEPER_FAILED;
 }
 
 function planFront(turn, tools) {

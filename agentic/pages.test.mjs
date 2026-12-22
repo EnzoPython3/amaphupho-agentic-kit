@@ -42,7 +42,7 @@ function block(html, id, tag) {
 test("the two pages are the same page, apart from their paths and one link", () => {
   const same = (html) => html
     .split("\n")
-    .filter((line) => !/<link rel=|<script type="module"|<a href="\/">Home<\/a>|<a href="\/agentic\/">Assistant page<\/a>/.test(line))
+    .filter((line) => !/<link rel=|<script type="module"|<a href="\/">Home<\/a>/.test(line))
     .join("\n");
   assert.equal(same(home), same(assistantPage));
 });
@@ -97,20 +97,38 @@ test("the journal is an open section under the assistant, with every part it had
   for (const id of ["assistant-status", "mode-pill", "mode-line"]) assert.equal(home.includes(`id="${id}"`), true, id);
 });
 
-test("the hero has two buttons, and the deeper reading is a plain link to the same address the chat uses", () => {
+test("the hero has one button, and the deeper reading is a button under a reading in the chat", () => {
+  const css = read("public/site.css");
   for (const html of [home, assistantPage]) {
     const hero = block(html, "assistant", "section");
     assert.match(hero, /<a class="btn" id="cta-dream" href="#agent-app">Tell a dream<\/a>/);
-    const link = hero.match(/<a [^>]*id="cta-deeper"[^>]*>Get a deeper reading<\/a>/);
-    assert.ok(link, "the deeper reading link");
-    assert.equal(link[0].match(/href="([^"]+)"/)[1], DEEPER_READING_URL);
-    assert.match(link[0], /target="_blank"/);
-    assert.match(link[0], /rel="noopener noreferrer"/);
-    assert.match(visible(hero), /Opens amaphupho\.co\.za in a new tab\. Nothing is sent with it\./);
-    assert.match(read("public/agentic/site.js"), /#cta-dream/);
-    // The how-a-visit-works step names the button.
-    assert.match(block(html, "privacy", "section"), /Get a deeper reading/);
+    // A deeper reading is not offered before a dream has been told.
+    assert.doesNotMatch(hero, /cta-deeper|deeper reading|amaphupho\.co\.za|hero-note/i);
+    const card = hero.slice(hero.indexOf('<div class="hero-card">'), hero.indexOf('id="assistant-status"'));
+    assert.equal((card.match(/class="btn/g) || []).length, 1);
+    // The how-a-visit-works step says where the button is and what it does.
+    assert.match(visible(block(html, "privacy", "section")), /press Get a deeper reading under a reading in the chat\. It opens amaphupho\.co\.za in a new tab, where you sign up or sign in\. Nothing from this page is sent with it\./);
+    // amaphupho.co.za is linked from the footer only: the button in the chat is the way there.
+    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    assert.doesNotMatch(main, /href="https:\/\/www\.amaphupho\.co\.za/);
   }
+  assert.match(read("public/agentic/site.js"), /#cta-dream/);
+  // The page draws the chat's one link to that address as a button, thumb-sized on a phone.
+  assert.equal(DEEPER_READING_URL, "https://www.amaphupho.co.za/");
+  assert.match(css, /#agent-app \.ns-msg\.bot a\[href="https:\/\/www\.amaphupho\.co\.za\/"\] \{[^}]*border-radius: 999px;[^}]*background: var\(--leaf\);/);
+  assert.match(css, /#agent-app \.ns-msg\.bot a\[href="https:\/\/www\.amaphupho\.co\.za\/"\] \{ min-height: 44px; \}/);
+  assert.match(css, /a\[href="https:\/\/www\.amaphupho\.co\.za\/"\]:focus-visible \{ outline: 3px solid var\(--clay\)/);
+  assert.doesNotMatch(css, /hero-note/);
+});
+
+test("the top menu has no link to the assistant page", () => {
+  for (const file of ["public/index.html", "public/thanks.html", "public/404.html", "public/agentic/index.html"]) {
+    const html = read(file);
+    const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
+    assert.doesNotMatch(nav, /Assistant page|href="\/agentic\/"/, file);
+  }
+  // Someone on the assistant page can still get back to the main page.
+  assert.match(assistantPage.slice(assistantPage.indexOf("<nav"), assistantPage.indexOf("</nav>")), /<a href="\/">Home<\/a>/);
 });
 
 test("the copy rules hold on every page and in the page code", () => {
@@ -324,7 +342,7 @@ test("the hero is a card of its own that fills most of the first screen, and the
     const app = hero.indexOf('<div id="agent-app">');
     assert.ok(card >= 0 && app > card, "the hero card comes before the chat");
     const inCard = hero.slice(card, hero.indexOf('<p class="mode-row"'));
-    for (const piece of ['id="assistant-heading"', 'id="cta-dream"', 'id="cta-deeper"']) assert.ok(inCard.includes(piece), `${piece} sits in the hero card`);
+    for (const piece of ['id="assistant-heading"', 'id="cta-dream"']) assert.ok(inCard.includes(piece), `${piece} sits in the hero card`);
     assert.ok(!inCard.includes('id="agent-app"'), "the chat is not inside the hero card");
   }
   const css = read("public/site.css");

@@ -72,7 +72,7 @@ export function confirmDeeperReading(visitorWords) {
       asked,
       line("p", "This opens amaphupho.co.za in a new tab. It is a separate website."),
       line("p", "Your words, your journal and this chat are not sent with it. amaphupho.co.za will see that someone opened its page, as any website does."),
-      line("p", "You sign in on amaphupho.co.za and tell your dream there."),
+      line("p", "You sign up or sign in on amaphupho.co.za and tell your dream there."),
       row,
     );
     document.body.append(dialog);

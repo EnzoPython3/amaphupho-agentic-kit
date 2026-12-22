@@ -255,7 +255,7 @@ export function deeperReadingReceipt() {
     saved: false,
     sentAnything: false,
     url: DEEPER_READING_URL,
-    note: "The visitor chose to open amaphupho.co.za in a new tab. Nothing from this page was sent: not the dream, not the journal, not this chat. They sign in on amaphupho.co.za and tell their dream there.",
+    note: "The visitor chose to open amaphupho.co.za in a new tab. Nothing from this page was sent: not the dream, not the journal, not this chat. They sign up or sign in on amaphupho.co.za and tell their dream there.",
   };
 }
 
@@ -337,7 +337,7 @@ class SiteActions {
   static deeperReadingAction() {
     return {
       name: "ask_amaphupho_for_deeper_reading",
-      description: "Use ONLY when the visitor has clearly asked, in their own words, for a deeper reading, a full interpretation, or to continue on amaphupho.co.za. Never use it when the visitor is telling a dream, naming symbols, saving a note, listing the journal or asking for patterns. The browser asks the visitor first. If they agree, amaphupho.co.za opens in a new tab. It sends nothing: not the dream, not the journal, not this chat. The deeper reading happens on amaphupho.co.za, not here.",
+      description: "Use ONLY when the visitor has clearly asked, in their own words, for a deeper reading, a full interpretation, or to continue on amaphupho.co.za. Never use it when the visitor is telling a dream, naming symbols, saving a note, listing the journal or asking for patterns. The browser asks the visitor first. If they agree, amaphupho.co.za opens in a new tab. It sends nothing: not the dream, not the journal, not this chat. The deeper reading happens on amaphupho.co.za, where the visitor signs up or signs in, not here.",
       effect: "irreversible",
       inputSchema: {
         type: "object",
