@@ -199,6 +199,28 @@ test("outside links are https, not nofollow, and safe in a new tab; the dictiona
   assert.match(read("scripts/set-peer-origin.mjs"), /"public\/index\.html"/);
 });
 
+test("Tell a dream moves the page to the chat and rings the message box, and the box has a strong edge", () => {
+  const js = read("public/agentic/site.js");
+  assert.match(js, /scrollIntoView\(\{ block: "start", behavior: calm \? "auto" : "smooth" \}\)/, "the page moves to the chat");
+  assert.match(js, /focus\(\{ preventScroll: true \}\)/, "the cursor lands in the message box without a second scroll");
+  assert.match(js, /classList\.add\("is-called"\)/, "the message box is rung");
+  const css = read("public/site.css");
+  assert.match(css, /#agent-app \{ scroll-margin-top: [\d.]+rem; \}/);
+  assert.match(css, /\[data-ns-slot="chat"\] > \.ns-chat \{ background: #fff;[^}]*box-shadow: var\(--shadow\)/, "the chat is a white card");
+  const box = css.match(/#agent-app \.ns-inputbar input \{([^}]*)\}/);
+  assert.ok(box, "the message box has its own rule");
+  assert.match(box[1], /border: 2px solid var\(--leaf\)/);
+  assert.match(box[1], /background: #fff/);
+  const size = box[1].match(/font-size: ([\d.]+)rem/);
+  assert.ok(size && Number(size[1]) >= 1, "16px or more, so a phone does not zoom in when the box is tapped");
+  assert.match(css, /#agent-app \.ns-inputbar input:focus \{ outline: 3px solid var\(--clay\)/);
+  assert.match(css, /#agent-app \.ns-inputbar\.is-called input \{ animation: box-called/);
+  const calm = css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/);
+  assert.ok(calm, "there is a rule for visitors who ask for less motion");
+  assert.match(calm[1], /scroll-behavior: auto/);
+  assert.match(calm[1], /animation: none/);
+});
+
 test("on a phone the chat height leaves room for the hero, so the message box shows on the first screen", () => {
   const css = read("public/site.css");
   const rule = css.match(/\[data-ns-slot="chat"\] \{ height: clamp\(15rem, calc\(100vh - ([\d.]+)rem\)/);

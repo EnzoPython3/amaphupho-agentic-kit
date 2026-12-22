@@ -355,6 +355,41 @@ textarea { min-height: 8rem; resize: vertical; }
 #agent-app.ns-composed-app [data-ns-slot="chat"] { min-height: 15rem; height: clamp(15rem, calc(100vh - 19rem), 34rem); height: clamp(15rem, calc(100svh - 19rem), 34rem); }
 /* The runtime asks for a tall chat. Here the window decides, so the box stays in view. */
 #agent-app.ns-composed-app [data-ns-slot="chat"] > .ns-chat { min-height: 0; }
+
+/* The chat is a white card with a shadow, so it stands out from the paper behind it. */
+#agent-app { scroll-margin-top: 0.75rem; }
+#agent-app.ns-composed-app [data-ns-slot="chat"] > .ns-chat { background: #fff; border-color: #b9a898; box-shadow: var(--shadow); }
+/* The message box looks like a box to type in: a band of its own, a strong edge, room for the words. */
+#agent-app .ns-inputbar { align-items: stretch; padding: 0.75rem; background: var(--paper-deep); border-top-color: #b9a898; }
+#agent-app .ns-inputbar input {
+  min-height: 3.25rem;
+  padding: 0.7rem 0.9rem;
+  border: 2px solid var(--leaf);
+  border-radius: 0.6rem;
+  background: #fff;
+  color: var(--ink);
+  font-size: 1.05rem;
+  box-shadow: inset 0 1px 2px rgba(28, 36, 32, 0.08);
+}
+#agent-app .ns-inputbar input::placeholder { color: var(--muted); opacity: 1; }
+#agent-app .ns-inputbar input:focus { outline: 3px solid var(--clay); outline-offset: 2px; }
+#agent-app .ns-inputbar button { min-height: 3.25rem; font-size: 1rem; }
+/* "Tell a dream" moves the page to the chat and rings the message box twice, so the eye lands on it. */
+@keyframes box-called {
+  from { box-shadow: 0 0 0 0 rgba(181, 104, 74, 0.7); }
+  to { box-shadow: 0 0 0 10px rgba(181, 104, 74, 0); }
+}
+@keyframes bar-called {
+  from { background: #f3d9c9; }
+  to { background: var(--paper-deep); }
+}
+#agent-app .ns-inputbar.is-called { animation: bar-called 1.8s ease-out 1; }
+#agent-app .ns-inputbar.is-called input { animation: box-called 0.9s ease-out 2; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  #agent-app .ns-inputbar.is-called,
+  #agent-app .ns-inputbar.is-called input { animation: none; }
+}
 .assistant-panels {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px;
