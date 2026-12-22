@@ -4,9 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkSymbolNames } from "./symbol-names-gate.js";
+import { checkSymbolNames } from "../public/agentic/symbol-names-gate/symbol-names-gate.js";
 
-const sourcePath = path.join(path.dirname(new URL(import.meta.url).pathname), "symbol-names-gate.js");
+const sourcePath = path.join(path.dirname(new URL(import.meta.url).pathname), "../public/agentic/symbol-names-gate/symbol-names-gate.js");
 
 test("the drop-in gate allows names the caller lists and blocks a sentence", () => {
   const source = fs.readFileSync(sourcePath, "utf8");

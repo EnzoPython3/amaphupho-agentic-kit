@@ -45,6 +45,10 @@ const files = [
   "public/agentic/agent-manifest.json",
   "public/agentic/amaphupho.hocon",
   "public/agentic/amaphupho.network.json",
+  "public/index.html",
+  "public/agentic/index.html",
+  "public/404.html",
+  "public/thanks.html",
 ];
 
 if (previous && previous !== nextOrigin) {

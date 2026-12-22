@@ -40,7 +40,13 @@
         }
       },
       "instructions": "\nYou are the reader on the {site_name} website. You give short readings for the symbol names in this dictionary. Report a language name only when the tool result includes one. Do not add a name the result did not return.\n{grounding_rules}\nHow to work:\n- Call website_lookup_symbols with the symbol names you were given, as a comma-separated list. If it refuses, repeat its reason and do not invent a reading.\n- Start the answer with the attribution and the attributionUrl from the tool result.\n- Do not ask for the dream, and do not repeat any text the tool did not return.\n{cruse_rules}\n",
-      "tools": []
+      "tools": [
+        "website_lookup_symbols"
+      ]
+    },
+    {
+      "name": "website_lookup_symbols",
+      "toolbox": "website_lookup_symbols"
     }
   ]
 }

@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const UPSTREAM = "https://github.com/cognizant-ai-labs/agentic-web.git";
-const PIN = "845c2806f84c86d7d653c50ed577fda670ce138f";
+const PIN = "02f289a73da34ddc8531c405af547fb9a9dff85c";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const kit = path.join(here, ".cache", "agentic-web");
 const dest = path.join(here, "runtime");

@@ -4,14 +4,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>amaphupho — private dream reflection</title>
-    <meta name="description" content="amaphupho is a privacy-first South African dream reflection and journaling assistant. Your journal stays in this browser. Only symbol names leave, after you agree.">
+    <title>amaphupho: ask the dream assistant</title>
+    <meta name="description" content="Ask the amaphupho dream assistant. Type a dream or a few symbols and get a short, sourced reading. Your journal stays in this browser. Only symbol names go to the dream symbol dictionary, after you agree.">
     <link rel="icon" href="../favicon.svg" type="image/svg+xml">
     <link rel="agent-manifest" href="./agent-manifest.json">
     <link rel="stylesheet" href="../site.css">
   </head>
   <body>
-    <a class="skip" href="#journal">Skip to the journal</a>
+    <a class="skip" href="#assistant">Skip to the assistant</a>
     <div class="wrap">
       <header class="site-header">
         <a class="brand" href="/">
@@ -20,97 +20,138 @@
         </a>
         <nav class="nav" aria-label="Site">
           <a href="/">Home</a>
-          <a href="#privacy">Privacy model</a>
-          <a href="#journal">Journal</a>
           <a href="#assistant">Assistant</a>
+          <a href="#journal">Journal</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#contact">Contact</a>
         </nav>
       </header>
 
-      <section class="hero">
-        <div>
+      <main>
+        <section class="assistant-hero" id="assistant" aria-labelledby="assistant-heading">
           <p class="kicker">south african dream reflection</p>
-          <h1>Tell a dream. Keep it here. Ask only with names.</h1>
-          <p class="lede">amaphupho is a warm, privacy-first dream journal and reflection assistant. Your notes stay in this browser. When you want a sourced reading, you agree first, and only symbol names go to the separate dictionary peer.</p>
+          <h1 id="assistant-heading">Ask the amaphupho dream assistant</h1>
+          <p class="lede">Type a dream, or a few symbols, in the box below. Only symbol names go to the dream symbol dictionary, after you agree.</p>
           <div class="hero-actions">
-            <a class="btn" href="#journal">Open the journal</a>
-            <a class="btn secondary" href="#assistant">Ask the assistant</a>
+            <a class="btn" id="cta-dream" href="#agent-app">Tell a dream</a>
+            <a class="btn secondary" id="cta-deeper" href="https://www.amaphupho.co.za/" target="_blank" rel="noopener noreferrer">Get a deeper reading</a>
+            <p class="muted hero-note">Opens amaphupho.co.za in a new tab. Nothing is sent with it.</p>
           </div>
-        </div>
-        <aside class="hero-card">
-          <h2>How a visit works</h2>
-          <ol class="steps">
-            <li>Write a dream note. It is saved in this browser after you confirm.</li>
-            <li>Ask the assistant to list notes or count symbols that return.</li>
-            <li>If you want a reading, a consent card appears before any other site is called.</li>
-            <li>The dictionary receives names such as <em>snakes, water</em> — never the dream itself.</li>
-          </ol>
-        </aside>
-      </section>
-
-      <section id="privacy" aria-labelledby="privacy-heading">
-        <p class="kicker">agentic privacy</p>
-        <h2 id="privacy-heading">Three boundaries, kept in the open</h2>
-        <div class="grid-3">
-          <article class="privacy-card">
-            <h3>The journal stays here</h3>
-            <p>Notes live in this browser’s storage. There is no account, and this kit does not send the journal to a server.</p>
-          </article>
-          <article class="privacy-card">
-            <h3>You agree before a peer call</h3>
-            <p>The assistant may contact the dream symbol dictionary only after a consent card. The card shows the start of the request.</p>
-          </article>
-          <article class="privacy-card">
-            <h3>Only symbol names travel</h3>
-            <p>A careful request is a short list such as snakes, water, river. The raw dream, a name, or a key is never the request.</p>
-          </article>
-        </div>
-      </section>
-
-      <section class="panel" id="journal" aria-labelledby="journal-heading">
-        <p class="kicker">private journal</p>
-        <h2 id="journal-heading">Notes kept in this browser</h2>
-        <p class="muted">Starter notes are here so you can try listing and pattern counts. Save a new note and reload: it stays.</p>
-        <div class="journal-layout">
-          <form class="journal-card" id="journal-form">
-            <h3>Save a dream note</h3>
-            <label for="note-title">Title</label>
-            <input id="note-title" name="title" maxlength="80" placeholder="River beside the house">
-            <label for="note-text">What you remember</label>
-            <textarea id="note-text" name="dreamText" maxlength="500" required placeholder="A few words or a whole fragment is enough."></textarea>
-            <div class="form-actions">
-              <button class="btn" type="submit">Save note</button>
+          <p class="mode-row" id="assistant-status" role="status">
+            <span class="mode-pill" id="mode-pill">Connecting the assistant</span>
+            <span id="mode-line">One moment.</span>
+          </p>
+          <div id="agent-app">
+            <div data-ns-slot="header"></div>
+            <div class="assistant-panels">
+              <div data-ns-slot="chat"></div>
+              <div data-ns-slot="agents"></div>
             </div>
-            <p class="status" id="journal-status" role="status"></p>
-          </form>
-          <div class="journal-card">
-            <h3>Your notes</h3>
-            <ul class="note-list" id="note-list"></ul>
-            <h3>Symbols that return</h3>
-            <ul class="patterns" id="pattern-list"></ul>
+            <div class="key-help" id="key-help">
+              <h2>Want an AI model to write the replies? (optional)</h2>
+              <p class="key-state" id="key-state">No key is set. Normal mode needs none.</p>
+              <p>Open AI model settings, paste your key and press Save and start. Or press Connect with Otari and there is nothing to paste. With a key, you can ask for replies in isiZulu or Sesotho; the symbol readings stay in English.</p>
+              <p class="muted">Your key is saved in this browser only and goes only to the AI provider you pick, such as Otari (api.otari.ai). It is never sent to amaphupho or the dream symbol dictionary. Anyone who uses this browser could see it. Delete setup, under Advanced settings, removes the saved key. Close this tab as well to stop a key that is already in use.</p>
+              <p class="key-open"><a class="btn secondary" id="open-settings" href="#settings-details">Open AI model settings</a></p>
+            </div>
+            <details class="settings-drawer" id="settings-details">
+              <summary>AI model settings (optional)</summary>
+              <div data-ns-slot="settings"></div>
+            </details>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section class="panel assistant-shell" id="assistant" aria-labelledby="assistant-heading">
-        <p class="kicker">assistant</p>
-        <h2 id="assistant-heading">Ask in Normal mode</h2>
-        <div class="mode-row">
-          <span class="mode-pill">Normal mode · no key needed</span>
-          <span class="muted">Optional: open AI model settings to connect Otari or another provider.</span>
-        </div>
-        <p id="assistant-status" role="status">Connecting the assistant…</p>
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
-          <div class="assistant-panels">
-            <div data-ns-slot="chat"></div>
-            <div data-ns-slot="agents"></div>
+        <section id="journal" aria-labelledby="journal-heading">
+          <div class="panel">
+            <p class="kicker">private journal</p>
+            <h2 id="journal-heading">Your private journal (optional)</h2>
+            <p class="muted" id="journal-count">Notes are kept in this browser only.</p>
+            <p class="muted">Try the list and the symbol count with them. Save a note of your own and reload: it stays.</p>
+            <div class="journal-layout">
+              <form class="journal-card" id="journal-form">
+                <h3>Save a dream note</h3>
+                <label for="note-title">Title</label>
+                <input id="note-title" name="title" maxlength="80" placeholder="River beside the house">
+                <label for="note-text">What you remember</label>
+                <textarea id="note-text" name="dreamText" maxlength="500" required placeholder="A few words or a whole fragment is enough."></textarea>
+                <div class="form-actions">
+                  <button class="btn" type="submit">Save note</button>
+                </div>
+                <p class="status" id="journal-status" role="status"></p>
+              </form>
+              <div class="journal-card">
+                <h3>Your notes</h3>
+                <ul class="note-list" id="note-list"></ul>
+                <h3>Symbols that come back</h3>
+                <ul class="patterns" id="pattern-list"></ul>
+              </div>
+            </div>
           </div>
-          <div data-ns-slot="settings"></div>
-        </div>
-      </section>
+        </section>
+
+        <section id="privacy" aria-labelledby="privacy-heading">
+          <p class="kicker">how it stays private</p>
+          <h2 id="privacy-heading">Three promises, kept in the open</h2>
+          <div class="grid-3">
+            <article class="privacy-card">
+              <h3>Your journal stays here</h3>
+              <p>Notes live in this browser. There is no account. In Normal mode nothing in the journal leaves this browser. With your own AI key, notes the assistant reads go to your AI provider and nowhere else.</p>
+            </article>
+            <article class="privacy-card">
+              <h3>You agree before another site is asked</h3>
+              <p>The dream symbol dictionary is a separate website. The assistant asks it only after you agree on a card, and the card shows what will be sent.</p>
+            </article>
+            <article class="privacy-card">
+              <h3>Only symbol names travel</h3>
+              <p>The request is a short list such as snakes, water, river. This page checks that before the card appears, so a dream, a name or a key is never the request.</p>
+            </article>
+          </div>
+          <p class="privacy-note" id="no-cookies">No cookies and no tracking. Your notes, and a key if you add one, are kept in this browser's own storage.</p>
+          <div class="panel visit">
+            <h2>How a visit works</h2>
+            <ol class="steps">
+              <li>Type a dream, or a few symbols, in the assistant box.</li>
+              <li>A card asks before the dream symbol dictionary is contacted. It shows the names that will be sent, such as <em>snakes, water</em>.</li>
+              <li>Read the short notes that come back. Say <em>save it</em> to keep your words in your private journal.</li>
+              <li>For a deeper reading, press <em>Get a deeper reading</em> at the top of the page. It opens amaphupho.co.za in a new tab and nothing is sent with it. Asking for one in the chat works too, and the page asks first.</li>
+            </ol>
+          </div>
+        </section>
+
+        <section id="contact" aria-labelledby="contact-heading">
+          <p class="kicker">stay in touch</p>
+          <h2 id="contact-heading">Support and updates</h2>
+          <div class="contact-grid">
+            <article class="privacy-card">
+              <h3>Need help?</h3>
+              <p>Email <a href="mailto:support@amaphupho.co.za">support@amaphupho.co.za</a>, or report a problem on <a href="https://github.com/EnzoPython3/amaphupho-agentic-kit/issues" target="_blank" rel="noopener">GitHub</a>.</p>
+            </article>
+            <article class="privacy-card" id="updates-form-card" data-nsdeploy-ignore>
+              <h3>Get updates</h3>
+              <form class="updates-form" name="updates" method="POST" action="/thanks.html" data-netlify="true" netlify-honeypot="bot-field">
+                <input type="hidden" name="form-name" value="updates">
+                <p class="trap" hidden><label>Leave this empty: <input name="bot-field" type="text" tabindex="-1" autocomplete="off"></label></p>
+                <label for="updates-email">Your email address</label>
+                <input id="updates-email" name="email" type="email" required autocomplete="email">
+                <div class="form-actions">
+                  <button class="btn" type="submit">Send me news</button>
+                </div>
+                <p class="muted">Get news about amaphupho by email. We use your address only for that. To stop, email support@amaphupho.co.za. Your address goes to Netlify, which hosts this site. It is separate from the chat and the journal.</p>
+              </form>
+            </article>
+          </div>
+        </section>
+      </main>
 
       <footer class="site-footer">
         <p>amaphupho is an open agentic web kit. The commercial journal at <a href="https://www.amaphupho.co.za">amaphupho.co.za</a> is a separate product. Readings are for reflection, not prediction.</p>
+        <p class="footer-links">
+          <a href="https://www.amaphupho.co.za/glossary">amaphupho glossary</a>
+          <a href="https://agentic-dictionary.amaphupho.co.za/">Dream symbol dictionary</a>
+          <a href="#contact">Contact</a>
+          <a href="https://enzosnyman.com">Made by Enzo Snyman</a>
+          <a href="https://github.com/EnzoPython3/amaphupho-agentic-kit">See the code</a>
+        </p>
       </footer>
     </div>
     <script type="module" src="../journal-ui.js"></script>

@@ -6,6 +6,7 @@
   --leaf: #314338;
   --leaf-soft: #dce6d8;
   --clay: #b5684a;
+  --clay-deep: #8f4a30;
   --card: #fffaf6;
   --line: #d9cbbd;
   --shadow: 0 18px 40px rgba(49, 67, 56, 0.08);
@@ -29,7 +30,7 @@ a { color: var(--leaf); }
 .hero { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 1.5rem; padding: 2rem 0 1.2rem; }
 .hero h1 { font-family: var(--serif); font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.1; margin: 0 0 0.8rem; }
 .lede, .muted { color: var(--muted); }
-.kicker { text-transform: lowercase; letter-spacing: 0.08em; color: var(--clay); font-size: 0.82rem; margin: 0 0 0.35rem; }
+.kicker { text-transform: lowercase; letter-spacing: 0.08em; color: var(--clay-deep); font-size: 0.82rem; margin: 0 0 0.35rem; }
 .hero-card, .panel, .symbol-card { background: var(--card); border: 1px solid var(--line); border-radius: 1.2rem; box-shadow: var(--shadow); }
 .hero-card, .panel { padding: 1.2rem; }
 .panel { margin-bottom: 1.3rem; }
@@ -44,3 +45,5 @@ a { color: var(--leaf); }
   .hero, .symbol-grid { grid-template-columns: 1fr; }
   .site-header { flex-direction: column; align-items: flex-start; }
 }
+
+.footer-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0.6rem 0 0; }

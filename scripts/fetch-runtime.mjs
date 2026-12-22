@@ -7,7 +7,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 export const UPSTREAM = "https://github.com/cognizant-ai-labs/agentic-web.git";
-export const PIN = "845c2806f84c86d7d653c50ed577fda670ce138f";
+export const PIN = "02f289a73da34ddc8531c405af547fb9a9dff85c";
 export const RUNTIME_REL = "skills/agentify-website/runtime";
 
 const DESTINATIONS = [
