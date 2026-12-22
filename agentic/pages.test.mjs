@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEEPER_READING_URL } from "../public/agentic/site-actions.js";
+import { ACCOUNT_BASE, RETURN_PATH } from "../public/agentic/amaphupho-account.js";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -97,7 +97,7 @@ test("the journal is an open section under the assistant, with every part it had
   for (const id of ["assistant-status", "mode-pill", "mode-line"]) assert.equal(home.includes(`id="${id}"`), true, id);
 });
 
-test("the hero has one button, and the deeper reading is a button under a reading in the chat", () => {
+test("the hero has one button, and a deeper reading is not offered while it is switched off", () => {
   const css = read("public/site.css");
   for (const html of [home, assistantPage]) {
     const hero = block(html, "assistant", "section");
@@ -106,19 +106,22 @@ test("the hero has one button, and the deeper reading is a button under a readin
     assert.doesNotMatch(hero, /cta-deeper|deeper reading|amaphupho\.co\.za|hero-note/i);
     const card = hero.slice(hero.indexOf('<div class="hero-card">'), hero.indexOf('id="assistant-status"'));
     assert.equal((card.match(/class="btn/g) || []).length, 1);
-    // The how-a-visit-works step says where the button is and what it does.
-    assert.match(visible(block(html, "privacy", "section")), /press Get a deeper reading under a reading in the chat\. It opens amaphupho\.co\.za in a new tab, where you sign up or sign in\. Nothing from this page is sent with it\./);
-    // amaphupho.co.za is linked from the footer only: the button in the chat is the way there.
+    // Switched off: the page does not promise a deeper reading anywhere.
+    assert.equal(ACCOUNT_BASE, "");
+    assert.doesNotMatch(visible(html.slice(html.indexOf("<main"), html.indexOf("</main>"))), /deeper reading/i);
+    // amaphupho.co.za is linked from the footer only.
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     assert.doesNotMatch(main, /href="https:\/\/www\.amaphupho\.co\.za/);
   }
   assert.match(read("public/agentic/site.js"), /#cta-dream/);
-  // The page draws the chat's one link to that address as a button, thumb-sized on a phone.
-  assert.equal(DEEPER_READING_URL, "https://www.amaphupho.co.za/");
-  assert.match(css, /#agent-app \.ns-msg\.bot a\[href="https:\/\/www\.amaphupho\.co\.za\/"\] \{[^}]*border-radius: 999px;[^}]*background: var\(--leaf\);/);
-  assert.match(css, /#agent-app \.ns-msg\.bot a\[href="https:\/\/www\.amaphupho\.co\.za\/"\] \{ min-height: 44px; \}/);
-  assert.match(css, /a\[href="https:\/\/www\.amaphupho\.co\.za\/"\]:focus-visible \{ outline: 3px solid var\(--clay\)/);
-  assert.doesNotMatch(css, /hero-note/);
+  // The chat's deeper reading link is drawn as a button, thumb-sized on a phone. The page catches its press.
+  assert.match(css, /#agent-app \.ns-msg\.bot a\[href\$="#deeper-reading"\] \{[^}]*border-radius: 999px;[^}]*background: var\(--leaf\);/);
+  assert.match(css, /#agent-app \.ns-msg\.bot a\[href\$="#deeper-reading"\] \{ min-height: 44px; \}/);
+  assert.match(css, /a\[href\$="#deeper-reading"\]:focus-visible \{ outline: 3px solid var\(--clay\)/);
+  assert.doesNotMatch(css, /a\[href="https:\/\/www\.amaphupho\.co\.za\/"\]/);
+  const site = read("public/agentic/site.js");
+  assert.match(site, /closest\('a\[href\$="#deeper-reading"\]'\)/);
+  assert.match(site, /event\.preventDefault\(\);\s*startDeeperReading\(/);
 });
 
 test("the top menu has no link to the assistant page", () => {
@@ -391,4 +394,40 @@ test("the chat is one card with a green top bar, and both sites share the same l
   }
   // No file is loaded from outside for the look.
   for (const css of [appCss, dictionaryCss, read("agentic-peers/dream-symbol-lexicon/site.css")]) assert.doesNotMatch(css, /@import|url\(/);
+});
+
+test("the return page from the amaphupho sign-in has no chat and hides the one-time code", () => {
+  assert.equal(RETURN_PATH, "/agentic/amaphupho-return.html");
+  const page = read("public/agentic/amaphupho-return.html");
+  const script = read("public/agentic/amaphupho-return.js");
+  assert.match(page, /<meta name="referrer" content="no-referrer">/);
+  assert.match(page, /<meta name="robots" content="noindex">/);
+  assert.match(page, /<script type="module" src="\.\/amaphupho-return\.js"><\/script>/);
+  assert.equal((page.match(/<script/g) || []).length, 1);
+  assert.doesNotMatch(page, /id="agent-app"|runtime\/|site\.js|journal-ui/);
+  assert.match(page, /<a class="btn" id="return-link" href="\/#agent-app">Back to the chat<\/a>/);
+  assert.match(page, /id="return-note" role="status"/);
+  // The code is taken out of the address before anything else happens.
+  assert.equal(script.indexOf("history.replaceState") < script.indexOf("finishSignIn(search)"), true);
+  assert.deepEqual(script.match(/from ['"][^'"]+['"]/g), ['from "./amaphupho-account.js"']);
+  assert.doesNotMatch(script, /innerHTML|localStorage|document\.cookie/);
+  for (const text of [page, script]) assert.doesNotMatch(text, /[\u2013\u2014]|Amaphupho|lexicon/);
+});
+
+test("the box asks before a dream is sent, and says what it costs", () => {
+  const site = read("public/agentic/site.js");
+  for (const words of [
+    "Send your dream to amaphupho for a deeper reading?",
+    "Send my dream",
+    "Not now",
+    "Sign in with amaphupho",
+    "sends these words to amaphupho.co.za under your account and uses 1 credit",
+    "Nothing else is sent: not your journal, not this chat.",
+    "Your dream is not sent yet.",
+    "Sign out of amaphupho on this page",
+  ]) assert.equal(site.includes(words), true, words);
+  // Switched off, the page's question is skipped because nothing is sent.
+  assert.match(site, /if \(!deeperReadingOpen\(\)\) return true;/);
+  // The sign-in stays in this tab: no new window is opened for it.
+  assert.doesNotMatch(site, /window\.open\(/);
 });

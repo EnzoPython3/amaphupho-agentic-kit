@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Private dream journal for this page. Notes stay in the browser.
-// Nothing here sends anything to another site. There is no app import.
+// The journal actions send nothing to another site. One action, the deeper reading, sends the
+// dream the visitor has just agreed to send to their own amaphupho account. See
+// amaphupho-account.js.
+
+import { MAX_DREAM, askDeeperReading, deeperReadingOpen, takeApprovedDream } from "./amaphupho-account.js";
 
 const STORAGE_KEY = "amaphupho.journal.v1";
 const SYMBOL_ALIASES = {
@@ -22,8 +26,6 @@ const SYMBOL_ALIASES = {
 export const SYMBOL_IDS = [...new Set(Object.values(SYMBOL_ALIASES))];
 /** Every word this page reads as one of those names, such as snake for snakes. */
 export const SYMBOL_WORDS = Object.keys(SYMBOL_ALIASES);
-/** Where a deeper reading happens. This page only opens it; it sends nothing there. */
-export const DEEPER_READING_URL = "https://www.amaphupho.co.za/";
 
 const STARTER = [
   {
@@ -244,19 +246,29 @@ export function dreamPatterns() {
 }
 
 /**
- * What the deeper-reading action reports. The page asks first, and the visitor's own press
- * on the link opens amaphupho.co.za. This function opens nothing and sends nothing.
+ * Run the deeper-reading action. The page has asked first: the only words this sends are the
+ * ones the visitor pressed "Send my dream" on. Without that yes, nothing is sent.
  *
- * :return: A receipt with the address, for the assistant to show.
+ * :param context: What the runtime gives an action: { signal } to stop early.
+ * :param over: For tests: other values for the outside world.
+ * :return: A promise of { ok, status, sentAnything, reading, creditsLeft, note }.
  */
-export function deeperReadingReceipt() {
-  return {
-    ok: true,
-    saved: false,
-    sentAnything: false,
-    url: DEEPER_READING_URL,
-    note: "The visitor chose to open amaphupho.co.za in a new tab. Nothing from this page was sent: not the dream, not the journal, not this chat. They sign up or sign in on amaphupho.co.za and tell their dream there.",
-  };
+export async function deeperReading(context = {}, over = {}) {
+  if (!deeperReadingOpen(over)) {
+    return { ok: false, status: "not_open_yet", sentAnything: false, note: "A deeper reading with an amaphupho account is not open on this page yet. Nothing was sent." };
+  }
+  const dream = takeApprovedDream();
+  if (!dream) {
+    return { ok: false, status: "not_agreed", sentAnything: false, note: "The visitor has not agreed to send a dream. Nothing was sent." };
+  }
+  const answer = await askDeeperReading(dream, { ...over, signal: context?.signal });
+  const result = { ok: answer.status === "shown", status: answer.status, sentAnything: Boolean(answer.sent) };
+  if (answer.status === "shown") {
+    result.reading = answer.reading;
+    result.note = "amaphupho wrote this reading for the visitor's account. Show it word for word.";
+  }
+  if (Number.isInteger(answer.creditsLeft)) result.creditsLeft = answer.creditsLeft;
+  return result;
 }
 
 export function resetJournalForTests() {
@@ -337,22 +349,20 @@ class SiteActions {
   static deeperReadingAction() {
     return {
       name: "ask_amaphupho_for_deeper_reading",
-      description: "Use ONLY when the visitor has clearly asked, in their own words, for a deeper reading, a full interpretation, or to continue on amaphupho.co.za. Never use it when the visitor is telling a dream, naming symbols, saving a note, listing the journal or asking for patterns. The browser asks the visitor first. If they agree, amaphupho.co.za opens in a new tab. It sends nothing: not the dream, not the journal, not this chat. The deeper reading happens on amaphupho.co.za, where the visitor signs up or signs in, not here.",
+      description: "Use ONLY when the visitor has clearly asked, in their own words, for a deeper reading or a full interpretation of their dream. Never use it when the visitor is telling a dream, naming symbols, saving a note, listing the journal or asking for patterns. The browser asks the visitor first: it shows the dream, which they may change, and says it uses 1 credit of their amaphupho account. Only if they press Send my dream are those words sent to amaphupho.co.za under their own sign-in. The journal and this chat are never sent. The result holds the reading that amaphupho wrote, or a status that says why there is none.",
       effect: "irreversible",
       inputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["visitorWords"],
         properties: {
-          visitorWords: {
+          dream: {
             type: "string",
-            minLength: 3,
-            maxLength: 200,
-            description: "The visitor's own words asking for a deeper reading, copied from their message. The browser shows them back to the visitor. They are not sent anywhere.",
+            maxLength: MAX_DREAM,
+            description: "The dream the visitor told in this chat, in their own words. The browser shows it to the visitor, who may change it. Nothing is sent unless they agree.",
           },
         },
       },
-      execute: () => deeperReadingReceipt(),
+      execute: (args, context) => deeperReading(context),
     };
   }
 }

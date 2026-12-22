@@ -3,11 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { approveDream, hasApprovedDream } from "../public/agentic/amaphupho-account.js";
 import {
-  DEEPER_READING_URL,
   SYMBOL_IDS,
   SYMBOL_WORDS,
-  deeperReadingReceipt,
+  deeperReading,
   dreamPatterns,
   extractSymbols,
   listJournal,
@@ -38,7 +38,8 @@ function registered() {
 test("the private journal lists starter notes, saves, and counts patterns", () => {
   assert.match(source, /SPDX-License-Identifier: Apache-2\.0/);
   assert.equal(source.includes("supabase"), false);
-  assert.doesNotMatch(source, /from ['"]/);
+  // One import only: the link to the visitor's amaphupho account, for the deeper reading.
+  assert.deepEqual(source.match(/from ['"][^'"]+['"]/g), ['from "./amaphupho-account.js"']);
 
   resetJournalForTests();
   const byName = registered();
@@ -175,21 +176,55 @@ test("stored notes this page cannot read do not break the journal", () => {
   }
 });
 
-test("the deeper reading action sends nothing and opens nothing", () => {
+test("the deeper reading action is switched off, and sends only words the visitor agreed to", async () => {
   const action = registered().ask_amaphupho_for_deeper_reading;
-  assert.deepEqual(action.inputSchema.required, ["visitorWords"]);
-  assert.deepEqual(Object.keys(action.inputSchema.properties), ["visitorWords"]);
+  assert.equal(action.effect, "irreversible");
+  assert.equal(action.inputSchema.required, undefined);
+  assert.deepEqual(Object.keys(action.inputSchema.properties), ["dream"]);
+  assert.equal(action.inputSchema.properties.dream.maxLength, 2000);
   assert.equal(action.inputSchema.additionalProperties, false);
 
-  const receipt = action.execute({ visitorWords: "I would like a deeper reading of my river dream." });
-  assert.deepEqual(receipt, deeperReadingReceipt());
-  assert.equal(receipt.sentAnything, false);
-  assert.equal(receipt.url, DEEPER_READING_URL);
-  assert.equal(DEEPER_READING_URL, "https://www.amaphupho.co.za/");
-  // The visitor's words never reach the receipt, so they cannot travel on from it.
-  assert.equal(JSON.stringify(receipt).includes("river dream"), false);
+  // As shipped it is switched off: it sends nothing, whatever it is given.
+  const off = await action.execute({ dream: "I was in a river with my grandmother." }, {});
+  assert.deepEqual(off, { ok: false, status: "not_open_yet", sentAnything: false, note: "A deeper reading with an amaphupho account is not open on this page yet. Nothing was sent." });
+  assert.equal(JSON.stringify(off).includes("river"), false);
 
-  // Nothing in this file can reach the network or open a window.
+  // Switched on, with a signed-in tab.
+  const sent = [];
+  const store = new Map([["amaphupho.account.pass.v1", JSON.stringify({ token: "pass-for-tests-0123456789", expiresAt: 10 ** 15, credits: 3 })]]);
+  const over = {
+    base: "https://www.amaphupho.co.za",
+    origin: "https://agentic.amaphupho.co.za",
+    storage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) },
+    fetch: async (url, options) => {
+      sent.push({ url, body: JSON.parse(options.body) });
+      return { ok: true, status: 200, json: async () => ({ reading: "A made-up reading for the test.", credits_left: 2 }) };
+    },
+  };
+  // Without the visitor's yes, the dream the assistant passed in is not sent.
+  const unasked = await deeperReading({}, over);
+  assert.equal(unasked.status, "not_agreed");
+  assert.equal(unasked.sentAnything, false);
+  assert.deepEqual(sent, []);
+
+  // With a yes, the agreed words are sent once, and only those words.
+  approveDream("  I was in a river with my grandmother.  ");
+  const shown = await deeperReading({}, over);
+  assert.equal(shown.ok, true);
+  assert.equal(shown.status, "shown");
+  assert.equal(shown.sentAnything, true);
+  assert.equal(shown.reading, "A made-up reading for the test.");
+  assert.equal(shown.creditsLeft, 2);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, "https://www.amaphupho.co.za/api/agentic/deeper-reading");
+  assert.deepEqual(Object.keys(sent[0].body), ["dream", "request_id"]);
+  assert.equal(sent[0].body.dream, "I was in a river with my grandmother.");
+  // One yes sends one dream.
+  assert.equal(hasApprovedDream(), false);
+  assert.equal((await deeperReading({}, over)).status, "not_agreed");
+  assert.equal(sent.length, 1);
+
+  // This file itself cannot reach the network or open a window; amaphupho-account.js does the sending.
   assert.doesNotMatch(source, /\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource/);
   assert.doesNotMatch(source, /window\.open|location\.(href|assign|replace)|\.postMessage\s*\(/);
 });

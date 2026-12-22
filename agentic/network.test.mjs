@@ -69,7 +69,9 @@ test("the manifest and the network agree", () => {
   const listed = manifest.networks[0];
   assert.deepEqual(listed.sample_queries, network.metadata.sample_queries);
   assert.equal(listed.description, network.metadata.description);
-  assert.equal(listed.sample_queries.includes("I would like a deeper reading."), true);
+  // A deeper reading is switched off, so it is not offered as a thing to try.
+  assert.equal(listed.sample_queries.some((query) => /deeper reading/i.test(query)), false);
+  assert.doesNotMatch(listed.description, /deeper reading/i);
 });
 
 test("the copy rules hold in the network's own words", () => {

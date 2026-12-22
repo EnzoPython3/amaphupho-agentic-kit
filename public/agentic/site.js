@@ -2,8 +2,8 @@
 // Boots the assistant on this page. Other sites load bridge/action-bridge.html.
 // The runtime folder is copied by scripts/fetch-runtime.mjs and is not edited here.
 
-import { DEEPER_READING_URL } from "./site-actions.js";
-import { installNormalMode, mayAskDictionary } from "./normal-mode.js";
+import { MAX_DREAM, approveDream, currentPass, deeperReadingOpen, forgetPass, hasApprovedDream, signInAddress, takeApprovedDream, takeReturn } from "./amaphupho-account.js";
+import { DEEPER_REQUEST, installNormalMode, lastDream, mayAskDictionary } from "./normal-mode.js";
 
 const DEEPER_READING_ACTION = "ask_amaphupho_for_deeper_reading";
 
@@ -15,69 +15,150 @@ function line(tag, text, className) {
 }
 
 /**
- * Ask the visitor before amaphupho.co.za opens. The main control is a plain link, so the
- * visitor's own press opens the new tab; this page sends nothing with it.
+ * The one box for a deeper reading. It has two faces. Not signed in: it says what will happen
+ * and offers the sign-in; the dream is not sent. Signed in: it shows the dream, which the
+ * visitor may change, says it uses 1 credit, and sends only on "Send my dream".
  *
- * :param visitorWords: The visitor's own request, shown back to them in full.
- * :return: A promise of true when they pressed the link, false for "Not now", Escape or close.
+ * :param dream: The dream to show, as told in the chat.
+ * :param pass: { credits } when this tab is signed in to amaphupho, or null.
+ * :return: A promise of { choice, dream }. choice is "send", "signin", "signout" or "no"
+ *     ("Not now", Escape or close). dream holds the words as they stand in the box.
  */
-export function confirmDeeperReading(visitorWords) {
+export function deeperReadingBox(dream, pass) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
-    dialog.className = "confirm-dialog";
-    const heading = line("h2", "Open amaphupho.co.za for a deeper reading?");
+    dialog.className = "confirm-dialog deeper-dialog";
+    const heading = line("h2", pass ? "Send your dream to amaphupho for a deeper reading?" : "Get a deeper reading with your amaphupho account");
     heading.id = `confirm-title-${Date.now()}`;
     // Start on the heading, which Enter cannot press.
     heading.tabIndex = -1;
     heading.autofocus = true;
     dialog.setAttribute("aria-labelledby", heading.id);
 
-    // With a key, the AI model writes these words, so they are not called the visitor's own.
-    const asked = line("p", "Your request, as the assistant understood it: ", "confirm-asked");
-    asked.append(line("span", String(visitorWords || "a deeper reading"), "confirm-words"));
-
-    const open = line("a", "Open amaphupho.co.za", "btn");
-    open.href = DEEPER_READING_URL;
-    open.target = "_blank";
-    open.rel = "noopener noreferrer";
-    const no = line("button", "Not now", "btn secondary decline");
-    no.type = "button";
-    const row = document.createElement("div");
-    row.className = "confirm-actions";
-    row.append(open, no);
-
     let done = false;
-    const finish = (value) => {
+    let words = String(dream || "").slice(0, MAX_DREAM);
+    const finish = (choice) => {
       if (done) return;
       done = true;
       if (dialog.open) dialog.close();
       dialog.remove();
-      resolve(value);
+      resolve({ choice, dream: words.trim() });
     };
-    // The link's own default opens the tab. Wait a moment so the press is not lost.
-    open.addEventListener("click", () => setTimeout(() => finish(true), 0));
-    // A middle click opens the tab too, and sends no "click".
-    open.addEventListener("auxclick", (event) => {
-      if (event.button === 1) setTimeout(() => finish(true), 0);
-    });
-    no.addEventListener("click", () => finish(false));
+    const no = line("button", "Not now", "btn secondary decline");
+    no.type = "button";
+    no.addEventListener("click", () => finish("no"));
+    const row = document.createElement("div");
+    row.className = "confirm-actions";
+
+    if (pass) {
+      const credits = Number.isInteger(pass.credits) ? ` Credits left: ${pass.credits}.` : "";
+      const label = line("label", "Your dream", "deeper-label");
+      const box = document.createElement("textarea");
+      box.id = `deeper-dream-${Date.now()}`;
+      box.className = "deeper-dream";
+      box.rows = 6;
+      box.maxLength = MAX_DREAM;
+      box.value = words;
+      box.placeholder = "Type your dream here";
+      label.htmlFor = box.id;
+      const send = line("button", "Send my dream", "btn");
+      send.type = "button";
+      send.disabled = !words.trim();
+      box.addEventListener("input", () => {
+        words = box.value;
+        send.disabled = !words.trim();
+      });
+      send.addEventListener("click", () => finish("send"));
+      const out = line("button", "Sign out of amaphupho on this page", "deeper-signout");
+      out.type = "button";
+      out.addEventListener("click", () => finish("signout"));
+      row.append(send, no);
+      dialog.append(
+        heading,
+        line("p", `You are signed in to amaphupho.${credits}`, "confirm-asked"),
+        label,
+        box,
+        line("p", `You can fix it or add to it first. Up to ${MAX_DREAM} characters.`),
+        line("p", "Pressing Send my dream sends these words to amaphupho.co.za under your account and uses 1 credit. Nothing else is sent: not your journal, not this chat."),
+        line("p", "amaphupho writes the reading, and it is shown here in the chat."),
+        row,
+        out,
+      );
+    } else {
+      const go = line("button", "Sign in with amaphupho", "btn");
+      go.type = "button";
+      go.addEventListener("click", () => finish("signin"));
+      row.append(go, no);
+      dialog.append(
+        heading,
+        line("p", "A deeper reading is written by amaphupho, with your own amaphupho account and 1 of your credits.", "confirm-asked"),
+        line("p", "You sign up or sign in on amaphupho.co.za and come straight back to this page."),
+        line("p", "Your dream is not sent yet. It waits in this tab, and this page asks again before it is sent."),
+        line("p", "The chat starts fresh when you come back. Notes in your journal stay as they are."),
+        row,
+      );
+    }
+
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
-      finish(false);
+      finish("no");
     });
-    dialog.addEventListener("close", () => finish(false));
-
-    dialog.append(
-      heading,
-      asked,
-      line("p", "This opens amaphupho.co.za in a new tab. It is a separate website."),
-      line("p", "Your words, your journal and this chat are not sent with it. amaphupho.co.za will see that someone opened its page, as any website does."),
-      line("p", "You sign up or sign in on amaphupho.co.za and tell your dream there."),
-      row,
-    );
+    dialog.addEventListener("close", () => finish("no"));
     document.body.append(dialog);
     dialog.showModal();
   });
+}
+
+/** A small box with one line of news and an OK button, in the page's own look. */
+function noticeBox(title, text) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "confirm-dialog";
+    const ok = line("button", "OK", "btn");
+    ok.type = "button";
+    ok.addEventListener("click", () => dialog.close());
+    const row = document.createElement("div");
+    row.className = "confirm-actions";
+    row.append(ok);
+    dialog.append(line("h2", title), line("p", text), row);
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve();
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+let asking = false;
+
+/**
+ * Ask the visitor about one deeper reading, from the button, a typed request or the return
+ * from the sign-in. A yes keeps the exact words for one sending. A sign-in leaves this page.
+ *
+ * :param dream: The dream to show in the box.
+ * :return: A promise of true when the visitor pressed "Send my dream".
+ */
+async function askForDeeperReading(dream) {
+  if (asking) return false;
+  asking = true;
+  try {
+    const answer = await deeperReadingBox(dream, currentPass());
+    if (answer.choice === "send") {
+      // The sign-in may have ended while the box was open: the action then says so, and nothing is sent.
+      approveDream(answer.dream);
+      return hasApprovedDream();
+    }
+    if (answer.choice === "signout") forgetPass();
+    if (answer.choice === "signin") {
+      const address = await signInAddress(answer.dream, window.location.pathname);
+      if (address) window.location.assign(address);
+      else await noticeBox("The sign-in could not start", "This browser does not let this page keep anything for the tab, so the sign-in cannot start here. Nothing was sent.");
+    }
+    return false;
+  } finally {
+    asking = false;
+  }
 }
 
 /**
@@ -91,11 +172,62 @@ function installConfirmDialog() {
   engine.onActionConfirm = async (items) => {
     const list = Array.isArray(items) ? items : [];
     if (list.length === 1 && list[0]?.action === DEEPER_READING_ACTION) {
-      return confirmDeeperReading(list[0].arguments?.visitorWords);
+      // Switched off: there is nothing to agree to. The action sends nothing and says so.
+      if (!deeperReadingOpen()) return true;
+      // The visitor pressed "Send my dream" a moment ago. That yes covers this one sending.
+      if (hasApprovedDream()) return true;
+      return askForDeeperReading(list[0].arguments?.dream || lastDream());
     }
     return typeof runtimeBox === "function" ? runtimeBox(items) : false;
   };
   return true;
+}
+
+/** Put words in the chat as if the visitor had typed and sent them. Waits while the chat is busy. */
+async function sendToChat(text) {
+  for (let tries = 0; tries < 80; tries += 1) {
+    const input = document.querySelector("#agent-app #ns-input");
+    const send = document.querySelector("#agent-app #ns-send");
+    if (input && send && !input.disabled && !send.disabled) {
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      send.click();
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
+}
+
+/** Ask, and on a yes let the assistant fetch the reading, so it arrives as a normal chat reply. */
+async function startDeeperReading(dream) {
+  if (!deeperReadingOpen()) return;
+  if (!(await askForDeeperReading(dream))) return;
+  if (!(await sendToChat(DEEPER_REQUEST))) {
+    // The chat never became free: drop the yes, so nothing is sent later without a new one.
+    takeApprovedDream();
+  }
+}
+
+/**
+ * The button under a reading is a link the chat draws. Its press is caught here: no new tab
+ * opens, and the page's own box is shown.
+ */
+function bindDeeperButton(root) {
+  root.addEventListener("click", (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[href$="#deeper-reading"]') : null;
+    if (!link || !root.contains(link)) return;
+    event.preventDefault();
+    startDeeperReading(lastDream());
+  });
+}
+
+/** Back from the sign-in: show the dream again, so one press sends it. */
+function resumeDeeperReading() {
+  const back = takeReturn();
+  if (!back) return;
+  document.querySelector("#agent-app")?.scrollIntoView({ block: "start" });
+  startDeeperReading(back.dream);
 }
 
 /**
@@ -662,6 +794,8 @@ export async function start() {
       observer.observe(root, { childList: true, subtree: true, characterData: true });
     }
     bindSettingsButton();
+    if (root) bindDeeperButton(root);
+    resumeDeeperReading();
     // The runtime changes its model box without changing the page (a saved setup, a pasted key),
     // so the drop-down is brought in line after any click, pick or typing in the settings.
     const settings = root?.querySelector(".ns-settings-body");
