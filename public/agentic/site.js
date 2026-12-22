@@ -497,10 +497,9 @@ function bindSettingsButton() {
 }
 
 /**
- * The "Tell a dream" button moves the page so the chat sits at the top of the window, puts the
- * cursor in the message box and rings the box, so the visitor sees where to type even when the
- * chat was already on screen. If the chat did not load, it still takes the visitor to the
- * assistant instead of doing nothing.
+ * The "Tell a dream" button jumps from the hero down to the chat, puts the cursor in the message
+ * box and rings the box once the page has arrived, so the visitor sees where to type. If the
+ * chat did not load, it still takes the visitor to the assistant instead of doing nothing.
  */
 function bindHeroButton() {
   const button = document.querySelector("#cta-dream");
@@ -515,10 +514,19 @@ function bindHeroButton() {
     input.focus({ preventScroll: true });
     const bar = input.closest(".ns-inputbar");
     if (!bar) return;
-    bar.classList.remove("is-called");
-    void bar.offsetWidth; // a second press starts the ring again
-    bar.classList.add("is-called");
-    setTimeout(() => bar.classList.remove("is-called"), 2200);
+    let rung = false;
+    const ring = () => {
+      if (rung) return;
+      rung = true;
+      bar.classList.remove("is-called");
+      void bar.offsetWidth; // a second press starts the ring again
+      bar.classList.add("is-called");
+      setTimeout(() => bar.classList.remove("is-called"), 3200);
+    };
+    if (calm) return ring();
+    // Ring when the page has stopped moving; the timer covers browsers with no "scrollend".
+    window.addEventListener("scrollend", ring, { once: true });
+    setTimeout(ring, 900);
   });
 }
 

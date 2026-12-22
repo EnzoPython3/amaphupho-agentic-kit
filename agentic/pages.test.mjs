@@ -204,6 +204,7 @@ test("Tell a dream moves the page to the chat and rings the message box, and the
   assert.match(js, /scrollIntoView\(\{ block: "start", behavior: calm \? "auto" : "smooth" \}\)/, "the page moves to the chat");
   assert.match(js, /focus\(\{ preventScroll: true \}\)/, "the cursor lands in the message box without a second scroll");
   assert.match(js, /classList\.add\("is-called"\)/, "the message box is rung");
+  assert.match(js, /addEventListener\("scrollend", ring, \{ once: true \}\)/, "the ring waits until the page has arrived");
   const css = read("public/site.css");
   assert.match(css, /#agent-app \{ scroll-margin-top: [\d.]+rem; \}/);
   assert.match(css, /\[data-ns-slot="chat"\] > \.ns-chat \{ background: #fff;[^}]*box-shadow: var\(--shadow\)/, "the chat is a white card");
@@ -221,9 +222,21 @@ test("Tell a dream moves the page to the chat and rings the message box, and the
   assert.match(calm[1], /animation: none/);
 });
 
-test("on a phone the chat height leaves room for the hero, so the message box shows on the first screen", () => {
+test("the hero is a card of its own that fills most of the first screen, and the chat below it fits the window after the jump", () => {
+  for (const html of [home, assistantPage]) {
+    const hero = block(html, "assistant", "section");
+    const card = hero.indexOf('<div class="hero-card">');
+    const app = hero.indexOf('<div id="agent-app">');
+    assert.ok(card >= 0 && app > card, "the hero card comes before the chat");
+    const inCard = hero.slice(card, hero.indexOf('<p class="mode-row"'));
+    for (const piece of ['id="assistant-heading"', 'id="cta-dream"', 'id="cta-deeper"']) assert.ok(inCard.includes(piece), `${piece} sits in the hero card`);
+    assert.ok(!inCard.includes('id="agent-app"'), "the chat is not inside the hero card");
+  }
   const css = read("public/site.css");
-  const rule = css.match(/\[data-ns-slot="chat"\] \{ height: clamp\(15rem, calc\(100vh - ([\d.]+)rem\)/);
-  assert.ok(rule, "the phone chat height rule is present");
-  assert.ok(Number(rule[1]) >= 24.5, `the chat leaves ${rule[1]}rem for the page above it, 24.5rem measured at 390x844`);
+  const tall = css.match(/\.hero-card \{[^}]*min-height: clamp\([\d.]+rem, (\d+)svh, [\d.]+rem\)/);
+  assert.ok(tall && Number(tall[1]) >= 60, "the hero card takes 60% of the window height or more");
+  const desk = css.match(/\[data-ns-slot="chat"\] \{ min-height: 15rem; height: clamp\(15rem, calc\(100vh - ([\d.]+)rem\)/);
+  assert.ok(desk && Number(desk[1]) >= 6, "on a desktop the chat leaves 6rem for its own header, measured at 1512x860");
+  const phone = css.match(/\[data-ns-slot="chat"\] \{ height: clamp\(15rem, calc\(100vh - ([\d.]+)rem\)/);
+  assert.ok(phone && Number(phone[1]) >= 9, "on a phone the chat leaves 9rem for its own header, measured at 390x844 and 360x640");
 });
