@@ -437,6 +437,115 @@ export function plainConsentLine(text) {
   return at < 0 ? said : `${said.slice(0, at)} (a separate website)`;
 }
 
+/** The settings heading that holds the setup name, the model and the save and delete buttons. */
+export const SETUP_HEADING = "Manage this setup: name, model, save or delete";
+
+/**
+ * The runtime's message after a sign-in says the key is managed "in AI model settings", but the
+ * setup name, the model and the save and delete buttons sit one step further in. This gives the
+ * same message with the right places named. Its own output is left alone, so the page watcher
+ * settles.
+ *
+ * :param text: The message, or any other text.
+ * :return: The message with the right places named.
+ */
+export function plainConnectNote(text) {
+  return String(text || "").replace(
+    /use Manage this key on (Otari|OpenRouter) in (?:\u2699\ufe0f? ?)?AI model settings\./,
+    (_, provider) =>
+      `open AI model settings and press Manage this key on ${provider}. To rename this setup, pick another model, or save or delete it, open Manage this setup in the same place.`,
+  );
+}
+
+/** The drop-down's two fixed choices. Every other choice is a model the runtime itself lists. */
+export const MODEL_SITE = "";
+export const MODEL_OTHER = "\u0000other";
+
+/**
+ * What the model drop-down shows. It never names a model of its own: the list is the runtime's.
+ *
+ * :param listed: The model names the runtime lists for this key. May be empty.
+ * :param current: What the runtime's own model box holds now.
+ * :param typing: True when the visitor chose to type a name.
+ * :return: null when there is no list to pick from, or { options, selected, showBox }.
+ */
+export function modelChoices(listed, current, typing) {
+  const names = [...new Set((listed || []).map((name) => String(name || "").trim()).filter(Boolean))];
+  if (!names.length) return null;
+  const now = String(current || "").trim();
+  const options = [
+    { value: MODEL_SITE, label: "This site's model" },
+    ...names.map((name) => ({ value: name, label: name })),
+    { value: MODEL_OTHER, label: "Type another model name" },
+  ];
+  if (typing || (now && !names.includes(now))) return { options, selected: MODEL_OTHER, showBox: true };
+  return { options, selected: now, showBox: false };
+}
+
+/**
+ * The settings in this site's words, with the model as a drop-down. The runtime's own model box
+ * stays in the page and stays the one the runtime reads: a pick is written into it and its own
+ * "input" event is fired, as if the visitor had typed the name.
+ *
+ * :param root: The assistant's root element.
+ */
+function polishSettings(root) {
+  setText(root.querySelector(".ns-settings-advanced > summary"), SETUP_HEADING);
+  for (const el of root.querySelectorAll("#ns-profile-hint, .ns-msg.bot")) {
+    if (!(el.textContent || "").includes("Manage this key on")) continue;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const plain = plainConnectNote(node.nodeValue);
+      if (plain !== node.nodeValue) node.nodeValue = plain;
+    }
+  }
+  const box = root.querySelector("#ns-model");
+  const list = root.querySelector("#ns-model-options");
+  if (!box || !list) return;
+  let pick = root.querySelector("#model-pick");
+  const choices = modelChoices(
+    [...list.options].map((option) => option.value),
+    box.value,
+    pick?.dataset.typing === "true",
+  );
+  if (!choices) {
+    // No list yet: the runtime's own box is the only way to name a model.
+    pick?.remove();
+    if (box.style.display) box.style.display = "";
+    return;
+  }
+  if (!pick) {
+    pick = document.createElement("select");
+    pick.id = "model-pick";
+    pick.addEventListener("change", () => {
+      const typing = pick.value === MODEL_OTHER;
+      pick.dataset.typing = typing ? "true" : "false";
+      if (!typing) {
+        box.value = pick.value;
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      polishSettings(root);
+      if (typing) box.focus();
+    });
+    box.before(pick);
+    setAttr(box, "aria-label", "Model name");
+  }
+  const want = choices.options.map((option) => option.value).join("\n");
+  if ([...pick.options].map((option) => option.value).join("\n") !== want) {
+    pick.replaceChildren(
+      ...choices.options.map((option) => {
+        const el = document.createElement("option");
+        el.value = option.value;
+        el.textContent = option.label;
+        return el;
+      }),
+    );
+  }
+  if (pick.value !== choices.selected) pick.value = choices.selected;
+  const display = choices.showBox ? "" : "none";
+  if (box.style.display !== display) box.style.display = display;
+}
+
 function polishAssistantChrome() {
   const root = document.querySelector("#agent-app");
   if (!root) return;
@@ -476,6 +585,7 @@ function polishAssistantChrome() {
   }
   polishModal(root);
   polishDev(root);
+  polishSettings(root);
   const input = root.querySelector("#ns-input");
   if (input) setAttr(input, "aria-label", "Your dream or symbols");
   if (input && !input.getAttribute("placeholder")?.includes("snakes")) {
@@ -552,6 +662,12 @@ export async function start() {
       observer.observe(root, { childList: true, subtree: true, characterData: true });
     }
     bindSettingsButton();
+    // The runtime changes its model box without changing the page (a saved setup, a pasted key),
+    // so the drop-down is brought in line after any click, pick or typing in the settings.
+    const settings = root?.querySelector(".ns-settings-body");
+    for (const kind of ["click", "change", "input"]) {
+      settings?.addEventListener(kind, () => setTimeout(() => polishSettings(root), 0));
+    }
     // Escape closes the agent pop-up, as the x button does.
     document.addEventListener("keydown", (event) => {
       const modal = document.querySelector("#ns-modal");

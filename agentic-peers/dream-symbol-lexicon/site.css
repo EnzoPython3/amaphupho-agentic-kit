@@ -33,6 +33,23 @@ a { color: var(--leaf); }
 .brand { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; color: inherit; }
 .brand-mark { width: 2.4rem; height: 2.4rem; border-radius: 999px; background: var(--leaf); color: #f6efe8; display: grid; place-items: center; font-family: var(--serif); }
 .brand-name { font-family: var(--serif); font-size: 1.55rem; }
+.header-side { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.1rem; }
+.header-side p { margin: 0; }
+/* The code on GitHub: a small outlined button at the end of the top menu. */
+.nav-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--leaf);
+  border-radius: 999px;
+  color: var(--leaf);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.nav-code:hover { background: var(--leaf-soft); text-decoration: none; }
+.nav-code:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
 /* The top of the page is a dark green card, like the header of the assistant's site. */
 .hero {
   display: grid;
@@ -80,6 +97,7 @@ a { color: var(--leaf); }
 @media (max-width: 600px) {
   /* Touch targets of about 40px or more on a phone. */
   .footer-links a { display: inline-flex; align-items: center; min-height: 40px; }
+  .nav-code { min-height: 40px; }
 }
 
 .site-footer .footer-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0.8rem 0 0; }

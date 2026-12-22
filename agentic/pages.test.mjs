@@ -157,7 +157,8 @@ test("the updates form is a plain form to the sign-up saver that the assistant c
     assert.match(form, /<label for="updates-email">/);
     assert.doesNotMatch(contact, /<script\b/);
     assert.equal((html.match(/<form\b/g) || []).length, 2, "only the journal form and the updates form");
-    assert.match(visible(contact), /Get news about amaphupho by email\. We use your address only for that\. To stop, email support@amaphupho\.co\.za\. Your address goes to Cloudflare, which hosts this site\. It is separate from the chat and the journal\./);
+    assert.match(visible(contact), /Get news about amaphupho by email\. Unsubscribe any time\. Your address is stored with Cloudflare, which hosts this site\./);
+    assert.doesNotMatch(visible(contact), /To stop, email/);
     assert.match(html, /<a href="#contact">Contact<\/a>/);
   }
   assert.match(read("public/agentic/site.js"), /Nothing you type in the chat or journal leaves this browser, except symbol names after you agree on a card\./);
@@ -269,14 +270,22 @@ test("outside links are https, not nofollow, and safe in a new tab; the dictiona
   for (const file of pages.slice(0, 4)) {
     const links = footerLinks(file);
     assert.equal(links.includes(`${origin}/`), true, `${file} links to the dictionary at the peer origin`);
-    for (const want of ["https://www.amaphupho.co.za/glossary", "https://enzosnyman.com", "https://github.com/EnzoPython3/amaphupho-agentic-kit"]) {
+    for (const want of ["https://www.amaphupho.co.za/glossary", "https://enzosnyman.com"]) {
       assert.equal(links.includes(want), true, `${file} links to ${want}`);
     }
     assert.doesNotMatch(read(file).match(/<footer[\s\S]*?<\/footer>/)[0], /rel="[^"]*nofollow|<script/);
   }
   const dictionary = footerLinks(pages[4]);
-  for (const want of ["https://agentic.amaphupho.co.za/", "https://enzosnyman.com", "https://github.com/EnzoPython3/amaphupho-agentic-kit"]) {
+  for (const want of ["https://agentic.amaphupho.co.za/", "https://enzosnyman.com"]) {
     assert.equal(dictionary.includes(want), true, `the dictionary page links to ${want}`);
+  }
+  // The code on GitHub is a button in the top of every page: the GitHub mark drawn in the page, and the word Code.
+  for (const file of pages) {
+    const header = read(file).match(/<header[\s\S]*?<\/header>/)[0];
+    const code = header.match(/<a class="nav-code" href="https:\/\/github\.com\/EnzoPython3\/amaphupho-agentic-kit" target="_blank" rel="noopener" aria-label="Code on GitHub, opens in a new tab">(<svg aria-hidden="true"[\s\S]*?<\/svg>)Code<\/a>/);
+    assert.ok(code, `${file} has the Code button in its header`);
+    assert.doesNotMatch(code[1], /href|<image|<use|url\(/, "the mark loads nothing from outside");
+    assert.doesNotMatch(read(file).match(/<footer[\s\S]*?<\/footer>/)[0], /github\.com/, `${file}: the code link moved out of the footer`);
   }
   // The links are in the HTML itself, not built by script.
   for (const file of ["public/journal-ui.js", "public/agentic/site.js", "agentic-peers/dream-symbol-lexicon/site.js"]) {

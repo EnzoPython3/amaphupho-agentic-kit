@@ -86,8 +86,24 @@ img { max-width: 100%; }
   gap: 0.85rem 1.1rem;
   font-size: 0.95rem;
 }
+.nav { align-items: center; }
 .nav a { text-decoration: none; }
 .nav a:hover { text-decoration: underline; }
+/* The code on GitHub: a small outlined button at the end of the top menu. */
+.nav-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--leaf);
+  border-radius: 999px;
+  color: var(--leaf);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.nav .nav-code:hover { background: var(--leaf-soft); text-decoration: none; }
+.nav-code:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
 
 /* The assistant comes first: heading, one line of help, then the chat. */
 .assistant-hero { padding: 0.5rem 0 0; }
@@ -559,6 +575,9 @@ textarea { min-height: 8rem; resize: vertical; }
   /* The technical button stays small to the eye; its touch area reaches 44px without moving the chat. */
   #agent-app .ns-devtoggle { position: relative; }
   #agent-app .ns-devtoggle::after { content: ""; position: absolute; inset: -10px 0; }
+  /* Boxes and drop-downs in the settings are tall enough for a thumb. */
+  #agent-app .ns-settings-body input:not([type="checkbox"]),
+  #agent-app .ns-settings-body select { min-height: 2.5rem; }
 }
 /* chat-card:end */
 
@@ -581,6 +600,7 @@ textarea { min-height: 8rem; resize: vertical; }
   .hero-actions .btn { display: inline-flex; align-items: center; min-height: 40px; }
   #agent-app .dev-back { min-height: 44px; }
   .footer-links a { display: inline-flex; align-items: center; min-height: 40px; }
+  .nav-code { min-height: 40px; }
 }
 
 /* The one question this page asks: before amaphupho.co.za opens in a new tab. */
