@@ -497,21 +497,36 @@ function bindSettingsButton() {
 }
 
 /**
- * The "Tell a dream" button puts the cursor in the message box. If the chat did not load,
- * it still takes the visitor to the assistant instead of doing nothing.
+ * The "Tell a dream" button jumps from the hero down to the chat, puts the cursor in the message
+ * box and rings the box once the page has arrived, so the visitor sees where to type. If the
+ * chat did not load, it still takes the visitor to the assistant instead of doing nothing.
  */
 function bindHeroButton() {
   const button = document.querySelector("#cta-dream");
   if (!button) return;
   button.addEventListener("click", (event) => {
     event.preventDefault();
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    document.querySelector("#agent-app")?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
     const input = document.querySelector("#ns-input");
-    if (input) {
-      input.scrollIntoView({ block: "nearest" });
-      input.focus();
-    } else {
-      document.querySelector("#agent-app")?.scrollIntoView({ block: "start" });
-    }
+    if (!input) return;
+    // The page is already moving to the chat, so the focus must not start a second scroll.
+    input.focus({ preventScroll: true });
+    const bar = input.closest(".ns-inputbar");
+    if (!bar) return;
+    let rung = false;
+    const ring = () => {
+      if (rung) return;
+      rung = true;
+      bar.classList.remove("is-called");
+      void bar.offsetWidth; // a second press starts the ring again
+      bar.classList.add("is-called");
+      setTimeout(() => bar.classList.remove("is-called"), 3200);
+    };
+    if (calm) return ring();
+    // Ring when the page has stopped moving; the timer covers browsers with no "scrollend".
+    window.addEventListener("scrollend", ring, { once: true });
+    setTimeout(ring, 900);
   });
 }
 
