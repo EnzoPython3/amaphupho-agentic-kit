@@ -138,7 +138,7 @@ test("coming back finishes the sign-in once, and keeps the pass in this tab only
   const result = await finishSignIn(search, page.over);
   assert.deepEqual(result, { ok: true, returnTo: "/agentic/", reason: "" });
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, `${AMAPHUPHO}/api/agentic/token`);
+  assert.equal(calls[0].url, `${AMAPHUPHO}/.netlify/functions/agenticToken`);
   assert.equal(calls[0].options.method, "POST");
   assert.equal(calls[0].options.credentials, "omit");
   assert.equal(calls[0].options.referrerPolicy, "no-referrer");
@@ -244,7 +244,7 @@ test("a dream is sent once, under the pass, and the reading comes back as writte
   assert.deepEqual(result, { status: "shown", sent: true, reading, creditsLeft: 2 });
   assert.equal(page.sent.length, 1);
   const { url, options, body } = page.sent[0];
-  assert.equal(url, `${AMAPHUPHO}/api/agentic/deeper-reading`);
+  assert.equal(url, `${AMAPHUPHO}/.netlify/functions/agenticReading`);
   assert.equal(options.method, "POST");
   assert.equal(options.headers.Authorization, `Bearer ${PASS}`);
   assert.equal(options.credentials, "omit");

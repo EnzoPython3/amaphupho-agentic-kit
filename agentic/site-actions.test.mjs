@@ -218,7 +218,7 @@ test("the deeper reading action sends only words the visitor agreed to", async (
   assert.equal(shown.reading, "A made-up reading for the test.");
   assert.equal(shown.creditsLeft, 2);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].url, "https://www.amaphupho.co.za/api/agentic/deeper-reading");
+  assert.equal(sent[0].url, "https://www.amaphupho.co.za/.netlify/functions/agenticReading");
   assert.deepEqual(Object.keys(sent[0].body), ["dream", "request_id"]);
   assert.equal(sent[0].body.dream, "I was in a river with my grandmother.");
   // One yes sends one dream.

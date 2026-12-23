@@ -24,8 +24,8 @@ export const RETURN_PATH = "/agentic/amaphupho-return.html";
 export const MAX_DREAM = 2000;
 
 const CONNECT_PATH = "/connect/agentic";
-const TOKEN_PATH = "/api/agentic/token";
-const READING_PATH = "/api/agentic/deeper-reading";
+const TOKEN_PATH = "/.netlify/functions/agenticToken";
+const READING_PATH = "/.netlify/functions/agenticReading";
 const SCOPE = "deeper_reading";
 const KEYS = {
   pending: "amaphupho.account.pending.v1",
