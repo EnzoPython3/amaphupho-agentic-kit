@@ -88,6 +88,9 @@ function readingPart(note, kind, name) {
   return part;
 }
 
+// The note that was on top when the list was last drawn.
+let topNote;
+
 function render() {
   const list = document.querySelector("#note-list");
   const patterns = document.querySelector("#pattern-list");
@@ -113,6 +116,9 @@ function render() {
     for (const [kind, name] of READINGS) if (note[kind]) item.append(readingPart(note, kind, name));
     list.append(item);
   }
+  // A new note goes on top, so the list scrolls back to its start to show it.
+  if (notes[0]?.id !== topNote) list.parentElement.scrollTop = 0;
+  topNote = notes[0]?.id;
 
   const rows = dreamPatterns().patterns;
   patterns.replaceChildren();

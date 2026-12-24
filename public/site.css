@@ -226,11 +226,43 @@ main > section > h2, .panel h2 {
 .journal-layout {
   display: grid;
   grid-template-columns: 0.95fr 1.05fr;
+  grid-template-rows: auto 1fr;
+  align-items: start;
   gap: 1rem;
 }
 .journal-card { padding: 1.1rem; border-radius: var(--round-small); box-shadow: none; }
 .journal-card > h3 { margin: 0 0 0.6rem; font-family: var(--serif); font-size: 1.15rem; }
-.journal-card > h3 ~ h3 { margin-top: 1.4rem; }
+/* The notes: never taller than most of the window. When there are more, they scroll inside their
+   card, under its heading. Beside the form and the symbols the card stays in view at the top while
+   the page moves on. */
+.notes-card {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  position: sticky;
+  top: 1rem;
+  max-height: max(18rem, 70vh);
+  max-height: max(18rem, 70svh);
+  padding-block: 0;
+  overflow-y: auto;
+  scroll-padding-block: 3.5rem 1.5rem;
+}
+.notes-card:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
+.notes-card > h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 1.1rem 0 0.6rem; background: var(--card); }
+/* A soft edge at the bottom shows that the list goes on. */
+.notes-card::after {
+  content: "";
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: 1.5rem;
+  background: linear-gradient(transparent, var(--card));
+  pointer-events: none;
+}
+/* On paper nothing scrolls, so the whole list is printed. */
+@media print {
+  .notes-card { position: static; max-height: none; overflow: visible; }
+  .notes-card::after { display: none; }
+}
 label { display: block; margin: 0.7rem 0 0.3rem; font-size: 0.95rem; }
 input, textarea, select {
   width: 100%;
@@ -670,6 +702,8 @@ textarea { min-height: 8rem; resize: vertical; }
 
 @media (max-width: 860px) {
   .grid-3, .journal-layout, .assistant-panels, .contact-grid { grid-template-columns: 1fr; }
+  /* One column: a box that stayed at the top would lie over the symbols below it. */
+  .notes-card { grid-column: auto; grid-row: auto; position: static; }
   .site-header { align-items: flex-start; flex-direction: column; gap: 0.3rem; padding-top: 0.7rem; }
   .lede { font-size: 0.9rem; line-height: 1.35; }
   .hero-actions { gap: 0.4rem; }

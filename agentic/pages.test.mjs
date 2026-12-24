@@ -97,6 +97,32 @@ test("the journal is an open section under the assistant, with every part it had
   for (const id of ["assistant-status", "mode-pill", "mode-line"]) assert.equal(home.includes(`id="${id}"`), true, id);
 });
 
+test("the notes stand in a box of their own that scrolls inside, with the symbols in a card beside it", () => {
+  for (const html of [home, assistantPage]) {
+    const journal = block(html, "journal", "section");
+    // The box can take the focus, so the keyboard can scroll it, and it is named by its title.
+    const box = /<div class="journal-card notes-card" role="region" aria-labelledby="notes-heading" tabindex="0">([\s\S]*?)<\/div>/.exec(journal)?.[1] || "";
+    assert.match(box, /<h3 id="notes-heading">Your notes<\/h3>\s*<ul class="note-list" id="note-list"><\/ul>/);
+    assert.doesNotMatch(box, /pattern-list/);
+    assert.match(journal, /<div class="journal-card">\s*<h3>Symbols that come back<\/h3>\s*<ul class="patterns" id="pattern-list"><\/ul>/);
+  }
+  const css = read("public/site.css");
+  const rule = /\n\.notes-card \{([^}]*)\}/.exec(css)?.[1] || "";
+  assert.match(rule, /position: sticky;\s*top: 1rem;/);
+  assert.match(rule, /max-height: max\(18rem, 70vh\);\s*max-height: max\(18rem, 70svh\);/);
+  assert.match(rule, /overflow-y: auto;/);
+  assert.match(css, /\.notes-card:focus-visible \{ outline: 3px solid var\(--clay\)/);
+  assert.match(css, /\.notes-card > h3 \{ position: sticky; top: 0;/, "the title stays while the notes scroll");
+  // The form is not stretched to the height of the notes.
+  assert.match(css, /\.journal-layout \{[^}]*align-items: start;/);
+  // In one column a box that stayed at the top would lie over the symbols.
+  const narrow = css.slice(css.lastIndexOf("@media (max-width: 860px) {")).split("\n}")[0];
+  assert.match(narrow, /\.notes-card \{ grid-column: auto; grid-row: auto; position: static; \}/);
+  assert.match(css, /@media print \{\s*\.notes-card \{ position: static; max-height: none; overflow: visible; \}/, "a printed journal is whole");
+  // A new note goes on top, and the box scrolls back to show it.
+  assert.match(read("public/journal-ui.js"), /if \(notes\[0\]\?\.id !== topNote\) list\.parentElement\.scrollTop = 0;/);
+});
+
 test("the hero has one button, and a deeper reading is offered under a reading, not in the hero", () => {
   const css = read("public/site.css");
   for (const html of [home, assistantPage]) {
