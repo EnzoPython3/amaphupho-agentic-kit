@@ -422,6 +422,13 @@ export function dreamPatterns() {
 // Which words each deeper reading was written for. In memory only, and never in a receipt.
 const readingsReceived = [];
 const MOST_RECEIVED = 8;
+// Dreams that were sent and have no answer yet.
+let underWay = 0;
+
+/** True from the moment a dream is sent until its answer, or the news that there is none. */
+export function readingUnderWay() {
+  return underWay > 0;
+}
 
 /**
  * The words that were sent for a deeper reading, so the page can keep the two together.
@@ -451,7 +458,10 @@ export async function deeperReading(context = {}, over = {}) {
   if (!dream) {
     return { ok: false, status: "not_agreed", sentAnything: false, note: "The visitor has not agreed to send a dream. Nothing was sent." };
   }
-  const answer = await askDeeperReading(dream, { ...over, signal: context?.signal });
+  underWay += 1;
+  const answer = await askDeeperReading(dream, { ...over, signal: context?.signal }).finally(() => {
+    underWay -= 1;
+  });
   const result = { ok: answer.status === "shown", status: answer.status, sentAnything: Boolean(answer.sent) };
   if (answer.status === "shown") {
     readingsReceived.unshift({ reading: answer.reading, sent: dream });

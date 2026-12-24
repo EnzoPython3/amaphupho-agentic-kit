@@ -7,6 +7,7 @@ import {
   plainBadge,
   pillFor,
   plainActivity,
+  plainStatus,
   plainLogLine,
   plainConsentLine,
   plainConnectNote,
@@ -81,6 +82,62 @@ test("the consent line, the log and the pop-up list lose tokens, dashes and mark
   const replied = plainActivity("\u2190 Replied: - **snakes** (isiZulu: inyoka)");
   assert.equal(replied, "\u2190 Replied: snakes (isiZulu: inyoka)");
   assert.equal(plainActivity(replied), replied);
+});
+
+test("the working line of a deeper reading asks first, then says that amaphupho is writing", () => {
+  // The runtime makes these lines from the action's name, with a capital letter on every word.
+  const action = `Website Ask ${"a".toUpperCase()}maphupho For Deeper Reading`;
+  const started = `Running ${action}…`;
+  const asking = plainStatus(started, false);
+  assert.equal(asking, "Asking you first…");
+  assert.equal(plainStatus(started), asking);
+  assert.equal(plainStatus(asking, false), asking);
+  // The visitor said yes: before the line came up, or while it was there.
+  const writing = plainStatus(started, true);
+  assert.equal(writing, "amaphupho is writing your deeper reading. It can take up to a minute.");
+  assert.equal(plainStatus(asking, true), writing);
+  // It never goes back to asking.
+  assert.equal(plainStatus(writing, true), writing);
+  assert.equal(plainStatus(writing, false), writing);
+  // Something was typed meanwhile: amaphupho goes on writing. In any other turn the line stays the runtime's own.
+  const typed = "Update received; adjusting the plan…";
+  assert.equal(plainStatus(typed, true), writing);
+  assert.equal(plainStatus(typed, false), typed);
+  for (const end of ["finished; reviewing the result…", "could not complete; continuing with available results…"]) {
+    assert.equal(plainStatus(`${action} ${end}`, true), "Putting the answer in the chat…");
+  }
+  // Every other line is the same with and without a dream on its way.
+  for (const other of ["Planning your request…", "Running Website Lookup Symbols…", "Website Save Journal Note finished; reviewing the result…", ""]) {
+    assert.equal(plainStatus(other, true), plainStatus(other, false));
+  }
+  assert.equal(plainStatus("Running Website Lookup Symbols…"), "Looking up the symbol names…");
+  assert.equal(plainActivity("Ran tool: website_ask_amaphupho_for_deeper_reading"), "Worked on your request for a deeper reading");
+});
+
+test("the runtime still marks a running turn, and writes its working lines, the way this page reads them", async (t) => {
+  const file = new URL("../public/agentic/runtime/turn-status.js", import.meta.url);
+  // The runtime is fetched, not kept in git.
+  if (!existsSync(file)) return t.skip("the runtime is not on disk");
+  const { statusTextForEvent } = await import(file.href);
+  const line = (type) => statusTextForEvent({ type, tool: { name: "website_ask_amaphupho_for_deeper_reading" } });
+  assert.equal(plainStatus(line("tool.started"), false), "Asking you first…");
+  assert.match(plainStatus(line("tool.started"), true), /^amaphupho is writing your deeper reading\./);
+  assert.match(plainStatus(line("turn.steering.received"), true), /^amaphupho is writing your deeper reading\./);
+  for (const end of ["tool.completed", "tool.failed"]) assert.equal(plainStatus(line(end), true), "Putting the answer in the chat…", end);
+  // The page reads this mark before it opens the box from a button, or types a request itself.
+  const ui = readFileSync(new URL("../public/agentic/runtime/ui.js", import.meta.url), "utf8");
+  assert.match(ui, /class="ns-inputbar" data-turn-active="false"/);
+  assert.match(ui, /inputBar\.dataset\.turnActive = String\(active\);/);
+  // How the page sees what became of its request: taken up, it is a new line in the chat. Refused,
+  // there is a warning in the settings, each time the chat's check of the AI model says no.
+  assert.match(ui, /if \(!await validateConfiguredModel\(\)\) return false;\s*input\.value = "";\s*addBubble\(msgs, "user", text\);/);
+  assert.match(ui, /profileHintEl = root\.querySelector\("#ns-profile-hint"\);/);
+  assert.match(ui, /profileHintEl\.className = cls \? `ns-hint \$\{cls\}` : "ns-hint";\s*profileHintEl\.textContent = text;/);
+  const from = ui.indexOf("validateConfiguredModel = async (requireActiveKey");
+  const check = ui.slice(from, ui.indexOf("\n  };", from));
+  assert.equal(check.match(/return false;/g).length, 3);
+  assert.equal(check.match(/setProfileHint\([^;]*"warn",?\s*\);/g).length, 3);
+  assert.match(readFileSync(new URL("../public/agentic/site.js", import.meta.url), "utf8"), /"#agent-app \.ns-inputbar"\)\?\.dataset\.turnActive === "true"/);
 });
 
 test("the message after a sign-in names the right places in the settings", () => {

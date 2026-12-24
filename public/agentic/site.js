@@ -6,7 +6,8 @@ import { MAX_DREAM, approveDream, currentPass, deeperReadingOpen, forgetPass, ha
 import { dropKeptChat, historyFrom, keepChat, takeKeptChat, visibleReply } from "./chat-keep.js";
 import { DEEPER_REQUEST, READING_HEADING, SAVE_BUTTON, installNormalMode, lastDream, mayAskDictionary, readingOnly, rememberWords, savedLine, splitShownReading, takeShown, titleFor } from "./normal-mode.js";
 import { drawReading, sameLetters } from "./reading-view.js";
-import { hasSavedReading, sameWords, saveReadingNote, setReadingsSource, wordsSentFor } from "./site-actions.js";
+import { hasSavedReading, readingUnderWay, sameWords, saveReadingNote, setReadingsSource, wordsSentFor } from "./site-actions.js";
+import { addTips, dropTips } from "./waiting-tips.js";
 
 const DEEPER_READING_ACTION = "ask_amaphupho_for_deeper_reading";
 const CUT_OFF = "Your sign-in was cut off before it was finished. Nothing was sent and no credit was used. You can sign in again here.";
@@ -155,6 +156,8 @@ async function askForDeeperReading(dream, news = "") {
   if (asking) return false;
   asking = true;
   try {
+    // News that is still on screen makes room for the question.
+    for (const box of document.querySelectorAll("dialog.confirm-dialog[open]")) box.close();
     const opened = String(dream || "").trim();
     if (opened) desk.lastAsked = opened;
     const answer = await deeperReadingBox(dream, currentPass(), news);
@@ -164,6 +167,8 @@ async function askForDeeperReading(dream, news = "") {
       desk.sendings.splice(MOST_SENDINGS);
       // The sign-in may have ended while the box was open: the action then says so, and nothing is sent.
       approveDream(answer.dream);
+      // After a typed request the chat already has its working line. It stops asking now.
+      tryStep("The working line", polishAssistantChrome);
       return hasApprovedDream();
     }
     if (answer.choice === "signout") {
@@ -205,30 +210,63 @@ function installConfirmDialog() {
   return true;
 }
 
-/** Put words in the chat as if the visitor had typed and sent them. Waits while the chat is busy. */
-async function sendToChat(text) {
-  for (let tries = 0; tries < 80; tries += 1) {
-    const input = document.querySelector("#agent-app #ns-input");
-    const send = document.querySelector("#agent-app #ns-send");
-    if (input && send && !input.disabled && !send.disabled) {
-      input.value = text;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      send.click();
-      return true;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  return false;
+const aMoment = () => new Promise((resolve) => setTimeout(resolve, 100));
+// How many of them the page waits for the chat: about a minute.
+const MOMENTS = 600;
+
+/** True while the chat works on a line. What is sent then is not a request of its own. */
+function chatBusy() {
+  return document.querySelector("#agent-app .ns-inputbar")?.dataset.turnActive === "true";
 }
 
-/** Ask, and on a yes let the assistant fetch the reading, so it arrives as a normal chat reply. */
+/**
+ * Put words in the chat as if the visitor had typed and sent them. Waits while the chat is busy.
+ * With an AI key the chat first asks the provider for its models, and that can take a while. Then
+ * it takes the words up, and they show as a new line. Or it refuses them, with a warning in its
+ * settings.
+ *
+ * :param text: The words to send.
+ * :return: A promise of true when the chat took the words up, or false when it did not.
+ */
+async function sendToChat(text) {
+  const all = (what) => [...document.querySelectorAll(`#agent-app ${what}`)];
+  const [warning] = all("#ns-profile-hint");
+  let older = null;
+  let refused = false;
+  const watch = new MutationObserver(() => {
+    refused = warning.classList.contains("warn");
+  });
+  try {
+    for (let tries = 0; tries < MOMENTS && !refused; tries += 1) {
+      const [input] = all("#ns-input");
+      const [send] = all("#ns-send");
+      if (older) {
+        if (all("#ns-msgs .ns-msg.user").some((said) => !older.has(said) && said.textContent.trim() === text)) return true;
+      } else if (input && send && !input.disabled && !send.disabled && !chatBusy()) {
+        older = new Set(all("#ns-msgs .ns-msg.user"));
+        if (warning) watch.observe(warning, { childList: true });
+        input.value = text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        send.click();
+      }
+      await aMoment();
+    }
+    return false;
+  } finally {
+    watch.disconnect();
+  }
+}
+
+/**
+ * Ask, and on a yes let the assistant fetch the reading, so it arrives as a normal chat reply.
+ * A yes is for this one request. When the chat refuses the request, or is done with it and did not
+ * use the yes, the yes is dropped, so nothing is sent later without a new one.
+ */
 async function startDeeperReading(dream, news = "") {
   if (!deeperReadingOpen()) return;
   if (!(await askForDeeperReading(dream, news))) return;
-  if (!(await sendToChat(DEEPER_REQUEST))) {
-    // The chat never became free: drop the yes, so nothing is sent later without a new one.
-    takeApprovedDream();
-  }
+  if (await sendToChat(DEEPER_REQUEST)) while (chatBusy() && hasApprovedDream()) await aMoment();
+  takeApprovedDream();
 }
 
 // What this page knows about the readings in the chat: which words each one belongs to. It is
@@ -344,6 +382,11 @@ function layOutDeeper(bubble, record) {
   );
 }
 
+/** Under the answer from amaphupho: what became of a line the visitor typed while waiting for it. */
+function noteTyped(bubble) {
+  bubble.append(line("p", "What you typed while you waited was not sent to amaphupho and has no answer yet. If you want one, send it again.", "reading-typed"));
+}
+
 /** Give a reply on screen its record, its layout and its Save button. */
 function settle(bubble, record) {
   const reply = { text: bubble.textContent, record, button: null, status: null };
@@ -351,6 +394,7 @@ function settle(bubble, record) {
   bubble.dataset.reading = record?.kind || "none";
   if (record?.kind === "deeper") tryStep("Laying out the sources", () => layOutDeeper(bubble, record));
   tryStep("The Save button", () => putSaveButton(bubble, reply));
+  if (record?.typedMeanwhile) tryStep("The note on a typed line", () => noteTyped(bubble));
 }
 
 /** True when the chat drew this text from this reply. */
@@ -378,8 +422,9 @@ function watchReadings(root) {
   for (const said of box.querySelectorAll(".ns-msg.user:not([data-seen])")) {
     said.dataset.seen = "true";
     desk.waiting = [];
-    // A new dream: an older one must not come back in the box.
-    if (said.textContent.trim() !== DEEPER_REQUEST) desk.lastAsked = "";
+    // A new dream: an older one must not come back in the box. What is typed while a reading is
+    // on its way is no new dream: a second try still opens with the words of the first.
+    if (said.textContent.trim() !== DEEPER_REQUEST && !readingUnderWay()) desk.lastAsked = "";
   }
   desk.waiting.push(...takeShown());
   for (const bubble of box.querySelectorAll(".ns-msg.bot.ns-rich:not([data-reading])")) {
@@ -444,6 +489,11 @@ function bindReadingButtons(root) {
     const link = event.target.closest('a[href$="#deeper-reading"]');
     if (!link || !root.contains(link)) return;
     event.preventDefault();
+    // One request at a time: a yes given now would have no request of its own.
+    if (chatBusy() || hasApprovedDream()) {
+      noticeBox("The chat is still busy", "It is working on your last request. When the answer is there, press Get a deeper reading again. Nothing new was sent.");
+      return;
+    }
     startDeeperReading(wordsForBox(desk.replies.get(link.closest(".ns-msg"))?.record, desk.lastAsked, lastDream()));
   });
 }
@@ -636,8 +686,6 @@ const MODES = {
 const STATUS_WORDS = [
   [/Planning your trip…/, "Planning your request…"],
   [/Done \u2014 see your answer on the left\./, "Done. Your answer is in the chat."],
-  [/Running Website Ask [Aa]maphupho For Deeper Reading…/, "Asking you before amaphupho.co.za opens…"],
-  [/Website Ask [Aa]maphupho For Deeper Reading finished/, "You answered"],
   [/Running Website Lookup Symbols…/, "Looking up the symbol names…"],
   [/Website Lookup Symbols finished/, "The symbol names were looked up"],
   [/Running Website List Journal Entries…/, "Reading your journal in this browser…"],
@@ -662,9 +710,24 @@ const ROLE_WORDS = {
   "hosted MCP server": "a tool on another website",
 };
 
-/** A runtime status line in this site's words. A line it does not know is left as it is. */
-export function plainStatus(text) {
+// The working line of a deeper reading. It asks until the visitor pressed "Send my dream", and
+// from then on says that amaphupho is writing.
+const ASKING_FIRST = "Asking you first…";
+const WRITING = "amaphupho is writing your deeper reading. It can take up to a minute.";
+
+/**
+ * A runtime status line in this site's words. A line it does not know is left as it is.
+ *
+ * :param text: The runtime's line, or this site's own words for it.
+ * :param onItsWay: True when the visitor agreed to send a dream and it has no answer yet.
+ * :return: The line in this site's words.
+ */
+export function plainStatus(text, onItsWay = false) {
   let out = String(text || "");
+  if (/^Running Website Ask [Aa]maphupho For Deeper Reading…$/.test(out) || out === ASKING_FIRST) return onItsWay ? WRITING : ASKING_FIRST;
+  if (/^Website Ask [Aa]maphupho For Deeper Reading /.test(out)) return "Putting the answer in the chat…";
+  // The visitor typed something in the meantime. amaphupho goes on writing, and no plan changes.
+  if (onItsWay && out === "Update received; adjusting the plan…") return WRITING;
   for (const [from, to] of STATUS_WORDS) out = out.replace(from, to);
   return out;
 }
@@ -809,7 +872,7 @@ export function plainActivity(text) {
   const tool = said.match(/^Ran tool: (\S+)/);
   if (tool) {
     const name = tool[1];
-    if (/deeper_reading/.test(name)) return "Asked you before amaphupho.co.za opened";
+    if (/deeper_reading/.test(name)) return "Worked on your request for a deeper reading";
     if (/lookup_symbols|lexicon/.test(name)) return "Looked up the symbol names";
     if (/list_journal/.test(name)) return "Read your journal in this browser";
     if (/save_journal/.test(name)) return "Saved a note in this browser";
@@ -1017,6 +1080,17 @@ function polishSettings(root) {
   if (box.style.display !== display) box.style.display = display;
 }
 
+/** Tips under the chat's working line, for as long as it says that amaphupho is writing. */
+export function showTips(root) {
+  const list = root.querySelector("#ns-msgs");
+  const row = list?.querySelector(".ns-turn-status");
+  if (!row) return;
+  if (row.querySelector(".ns-turn-status-text")?.textContent !== WRITING) dropTips(row);
+  // The chat moved to its end before the tips made the line taller, so it moves on to the new
+  // end. With very large letters the line is taller than the chat: then its first words show.
+  else if (addTips(row)) list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+}
+
 function polishAssistantChrome() {
   const root = document.querySelector("#agent-app");
   if (!root) return;
@@ -1038,9 +1112,11 @@ function polishAssistantChrome() {
   if (first && /web of agents in action/i.test(first.textContent || "")) {
     first.textContent = mode.kind === "key" ? HELLO_KEY : HELLO_NORMAL;
   }
+  const onItsWay = hasApprovedDream() || readingUnderWay();
   for (const el of root.querySelectorAll(".ns-turn-status-text, #ns-status-text")) {
-    setText(el, plainStatus(el.textContent));
+    setText(el, plainStatus(el.textContent, onItsWay));
   }
+  tryStep("The tips", () => showTips(root));
   for (const el of root.querySelectorAll(".ns-arole")) {
     if (ROLE_WORDS[el.textContent]) el.textContent = ROLE_WORDS[el.textContent];
   }

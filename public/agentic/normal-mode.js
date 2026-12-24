@@ -193,19 +193,47 @@ function spoken(content) {
   return textOf(content).split("\n\nCRUSE interaction:")[0].trim();
 }
 
-/** Split the messages into what the visitor last said and what has happened since. */
+/**
+ * The visitor's lines that got a reply, oldest first. What was typed while a deeper reading was
+ * on its way got none (see thisTurn), so it does not count as a dream that was told.
+ */
+function linesHeard(messages) {
+  const heard = [];
+  for (let at = 0; at < messages.length; at += 1) {
+    const together = [];
+    for (; messages[at]?.role === "user"; at += 1) together.push(spoken(messages[at].content));
+    const waited = together.length > 1 && (wantsDeeper(together[0]) || textOf(messages[at]?.content).startsWith(READING_HEADING));
+    heard.push(...(waited ? together.slice(0, 1) : together));
+  }
+  return heard;
+}
+
+/**
+ * Split the messages into what the visitor last said and what has happened since. A line typed
+ * while amaphupho was writing comes after the answer from amaphupho. It is left out here, and
+ * typedMeanwhile says so: the visitor waits for that answer, so it is what this turn shows.
+ */
 function thisTurn(messages) {
-  const list = Array.isArray(messages) ? messages : [];
+  const all = Array.isArray(messages) ? messages : [];
+  let end = all.length;
+  while (end > 0 && all[end - 1]?.role === "user") end -= 1;
+  let from = end;
+  while (from > 0 && all[from - 1]?.role === "tool") from -= 1;
+  const typedMeanwhile = end < all.length && all.slice(from, end).some((message) => message.name === HANDOFF);
+  const list = typedMeanwhile ? all.slice(0, end) : all;
   let at = -1;
   list.forEach((message, index) => {
     if (message?.role === "user") at = index;
   });
+  const before = list.slice(0, Math.max(at, 0));
   const after = list.slice(at + 1);
   return {
+    typedMeanwhile,
     said: at >= 0 ? spoken(list[at].content) : "",
     results: after.filter((message) => message?.role === "tool"),
     calls: after.filter((message) => message?.role === "assistant").flatMap((message) => message.tool_calls || []),
-    earlier: list.slice(0, Math.max(at, 0)).filter((message) => message?.role === "user").map((message) => spoken(message.content)),
+    earlier: before.filter((message) => message?.role === "user").map((message) => spoken(message.content)),
+    heard: linesHeard(before),
   };
 }
 
@@ -417,8 +445,8 @@ function isRequest(text, nested = false) {
 }
 
 /** For a bare "save it": the last thing the visitor told the assistant that was not a request. */
-function lastTold(earlier) {
-  for (const before of [...earlier].reverse()) {
+function lastTold(heard) {
+  for (const before of [...heard].reverse()) {
     if (!before || RECEIPTS.test(before) || isRequest(before)) continue;
     // "thanks", "ok" or a question about the reading is not the dream.
     if (ONLY_A_NOD.test(before) || /\?\s*$/.test(before)) continue;
@@ -438,7 +466,7 @@ export function lastDream() {
 }
 
 function rememberDream(turn) {
-  told = lastTold([...turn.earlier, turn.said]) || told;
+  told = lastTold([...turn.heard, turn.said]) || told;
 }
 
 /**
@@ -455,7 +483,7 @@ export function rememberWords(words) {
 function dreamFor(turn) {
   const said = turn.said;
   const own = said !== DEEPER_REQUEST && (namesIn(said).length > 0 || said.length > 160);
-  return (own ? said : lastTold(turn.earlier)).slice(0, MAX_DREAM);
+  return (own ? said : lastTold(turn.heard)).slice(0, MAX_DREAM);
 }
 
 function help(greeting) {
@@ -564,6 +592,12 @@ export function splitShownReading(reply) {
   return { reading, credits: closing ? closing[0].trim() : "" };
 }
 
+/** The result a front reply is about: a deeper reading that came back, or else the newest one. */
+function toAnswer(results) {
+  const paid = results.find((result) => result.name === HANDOFF && str(receiptOf(result.content).result?.reading));
+  return paid || last(results);
+}
+
 function keeperRelay(result) {
   const none = unanswered(result.content);
   const text = none ? "" : fitToShow(answerText(result.content));
@@ -610,7 +644,7 @@ function handoffAnswer(result, open) {
 
 function planFront(turn, tools, open) {
   const offered = toolNames(tools);
-  const result = last(turn.results);
+  const result = toAnswer(turn.results);
   if (result) {
     if (result.name === DICTIONARY) return say(dictionaryAnswer(turn, result, open));
     if (result.name === HANDOFF) return say(handoffAnswer(result, open));
@@ -619,7 +653,7 @@ function planFront(turn, tools, open) {
   rememberDream(turn);
   const said = turn.said;
   const save = (asked) => {
-    const words = asked.words || lastTold(turn.earlier);
+    const words = asked.words || lastTold(turn.heard);
     if (!words) return say("Tell me the words you would like to keep. For example: **save this: I dreamed of a river beside the house.**");
     return call(KEEPER, { request: `${ASK_SAVE}${words}` });
   };
@@ -838,7 +872,7 @@ export function keyModeReply(request, options = {}) {
   const open = options.deeper ?? deeperReadingOpen();
   try {
     const turn = thisTurn(messages);
-    const result = last(turn.results);
+    const result = toAnswer(turn.results);
     if (result) return result.name === HANDOFF ? say(handoffAnswer(result, open)) : null;
     rememberDream(turn);
     if (turn.said !== DEEPER_REQUEST) return null;
@@ -892,24 +926,29 @@ const shown = [];
 const MOST_SHOWN = 8;
 
 /**
- * The record of a front reply, when it is a reading with this page's Save button under it.
+ * The record of a front reply, when it is a reading with this page's Save button under it. The
+ * reply about a deeper reading also says when something was typed meanwhile, because that line
+ * got no answer: typedMeanwhile, with the kind "none" when no reading came back.
  *
  * :param reply: The reply, in the runtime's shape.
  * :param request: The request it answers.
  * :param own: true when this file wrote the reply itself; false when an AI model wrote it and
  *     this file added the buttons.
- * :return: { kind: "short", words, text, full }, { kind: "deeper", text, credits, full }, or null.
+ * :return: { kind: "short", words, text, full }, { kind: "deeper", text, credits, full },
+ *     { kind: "none", full }, or null.
  */
 function recordOf(reply, request, own) {
   if (!reply || (reply.toolCalls || []).length || typeof reply.content !== "string") return null;
   if (roleOf(request?.tools) !== "front") return null;
   const full = reply.content;
   const turn = thisTurn(request.messages);
-  const answered = last(turn.results)?.name;
+  const answered = toAnswer(turn.results)?.name;
   if (own && answered === HANDOFF) {
     // Only a reading this file showed word for word. A model's reply that looks like one is not kept.
     const parts = splitShownReading(full);
-    return parts ? { kind: "deeper", text: parts.reading, credits: parts.credits, full } : null;
+    const record = parts ? { kind: "deeper", text: parts.reading, credits: parts.credits, full } : { kind: "none", full };
+    if (turn.typedMeanwhile) return { ...record, typedMeanwhile: true };
+    return parts ? record : null;
   }
   if (!full.split("\n\n").includes(SAVE_BUTTON)) return null;
   if (own && answered !== DICTIONARY) return null;
@@ -931,9 +970,9 @@ function keepRecord(reply, request, own) {
 }
 
 /**
- * Hand over the records of the readings shown since the last call, oldest first. Each is taken once.
+ * Hand over the records of the replies shown since the last call, oldest first. Each is taken once.
  *
- * :return: A list of { kind: "short", words, text, full } and { kind: "deeper", text, credits, full }.
+ * :return: A list of records, as recordOf makes them.
  */
 export function takeShown() {
   return shown.splice(0, shown.length);

@@ -130,7 +130,10 @@ test("the hero has one button, and a deeper reading is offered under a reading, 
   assert.match(css, /#agent-app \.ns-msg\.bot \.reading-save \{ min-height: 44px; \}/);
   assert.match(css, /\.reading-save:focus-visible \{ outline: 3px solid var\(--clay\)/);
   assert.match(site, /closest\('a\[href\$="#deeper-reading"\]'\)/);
-  assert.match(site, /event\.preventDefault\(\);\s*startDeeperReading\(/);
+  // While the chat is busy the press opens no box: a yes given then would have no request of its own.
+  assert.match(site, /event\.preventDefault\(\);\s*(?:\/\/[^\n]*\s*)?if \(chatBusy\(\) \|\| hasApprovedDream\(\)\) \{\s*noticeBox\([^;]*\);\s*return;\s*\}\s*startDeeperReading\(/);
+  // A yes is for one request: whatever came of that request, no yes is left for a later line.
+  assert.match(site, /if \(await sendToChat\(DEEPER_REQUEST\)\) while \(chatBusy\(\) && hasApprovedDream\(\)\) await aMoment\(\);\s*takeApprovedDream\(\);\s*\}/);
 });
 
 test("the pages say that a note keeps the reading too, and that the chat waits in the tab during the sign-in", () => {
@@ -146,9 +149,9 @@ test("the pages say that a note keeps the reading too, and that the chat waits i
 });
 
 test("a reading is drawn from text only, and the kept chat stays in the tab under one name", () => {
-  const drawn = ["public/agentic/reading-view.js", "public/agentic/chat-keep.js", "public/journal-ui.js", "public/agentic/site.js"];
+  const drawn = ["public/agentic/reading-view.js", "public/agentic/chat-keep.js", "public/agentic/waiting-tips.js", "public/journal-ui.js", "public/agentic/site.js"];
   for (const file of drawn) assert.doesNotMatch(read(file), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment/, file);
-  for (const file of drawn.slice(0, 2)) {
+  for (const file of drawn.slice(0, 3)) {
     const code = read(file);
     assert.doesNotMatch(code, /localStorage|indexedDB|document\.cookie|\bfetch\(|XMLHttpRequest|sendBeacon/, file);
     assert.doesNotMatch(code, /^import\b/m, `${file} imports nothing`);
@@ -160,6 +163,20 @@ test("a reading is drawn from text only, and the kept chat stays in the tab unde
   assert.match(site, /keepChat\(window\.sessionStorage,/);
   assert.match(site, /takeKeptChat\(window\.sessionStorage,/);
   assert.doesNotMatch(site, /localStorage/);
+});
+
+test("the tips while a deeper reading is written share one place, and nothing moves for who asked for less motion", () => {
+  const css = read("public/site.css");
+  // One place for all of them: the line keeps its size when the next tip comes.
+  assert.match(css, /#agent-app \.waiting-tips \{[^}]*display: grid;/);
+  assert.match(css, /#agent-app \.waiting-tip \{[^}]*grid-area: 1 \/ 1;/);
+  assert.match(css, /#agent-app \.waiting-tip \{[^}]*visibility: hidden;/);
+  assert.match(css, /#agent-app \.waiting-tip\.is-on \{[^}]*visibility: visible;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*#agent-app \.waiting-tip,\s*#agent-app \.waiting-tip\.is-on \{ transition: none; \}/);
+  // On a phone the line above the tips is wider than the chat: it wraps, it is not cut off.
+  assert.match(css, /#agent-app \.ns-turn-status\.with-tips \.ns-turn-status-text \{[^}]*white-space: normal;/);
+  // The old words, from before the reading stayed on this page.
+  assert.doesNotMatch(read("public/agentic/site.js"), /amaphupho\.co\.za open/);
 });
 
 test("the top menu has no link to the assistant page", () => {
@@ -174,7 +191,7 @@ test("the top menu has no link to the assistant page", () => {
 
 test("the copy rules hold on every page and in the page code", () => {
   const pages = ["public/index.html", "public/agentic/index.html", "public/404.html", "public/thanks.html", "agentic-peers/dream-symbol-lexicon/index.html"];
-  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "public/agentic/reading-view.js", "public/agentic/chat-keep.js", "agentic-peers/dream-symbol-lexicon/site.js"];
+  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "public/agentic/reading-view.js", "public/agentic/chat-keep.js", "public/agentic/waiting-tips.js", "agentic-peers/dream-symbol-lexicon/site.js"];
   for (const file of [...pages, ...code]) {
     const text = read(file);
     assert.doesNotMatch(text, /[\u2013\u2014]/, `${file} has an em or en dash`);
@@ -231,7 +248,7 @@ test("no cookies: the privacy line is on both pages and nothing in the code can 
   for (const html of [home, assistantPage]) {
     assert.match(visible(block(html, "privacy", "section")), /No cookies and no tracking\. Your notes, and a key if you add one, are kept in this browser's own storage\./);
   }
-  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "public/agentic/reading-view.js", "public/agentic/chat-keep.js", "agentic-peers/dream-symbol-lexicon/site.js"];
+  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "public/agentic/reading-view.js", "public/agentic/chat-keep.js", "public/agentic/waiting-tips.js", "agentic-peers/dream-symbol-lexicon/site.js"];
   for (const file of code) assert.doesNotMatch(read(file), /document\.cookie/, `${file} touches document.cookie`);
   const hosting = ["netlify.toml", "agentic-peers/dream-symbol-lexicon/netlify.toml", "public/_headers", "agentic-peers/dream-symbol-lexicon/_headers", "cloudflare/updates/src/signup.js", "cloudflare/updates/src/index.ts"];
   for (const file of hosting) {

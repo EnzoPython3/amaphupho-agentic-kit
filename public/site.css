@@ -599,6 +599,20 @@ textarea { min-height: 8rem; resize: vertical; }
 #agent-app .ns-msg.bot .reading-save.is-saved { background: var(--leaf-soft); }
 #agent-app .ns-msg.bot .reading-save:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
 #agent-app .ns-msg.bot .reading-status { flex: 1 1 14rem; color: var(--muted); font-size: 0.9em; }
+#agent-app .ns-msg.bot .reading-typed { color: var(--muted); font-size: 0.9em; }
+
+/* While amaphupho writes a deeper reading, short tips take turns under the chat's working line. They
+   share one place, as big as the longest one, so the line keeps its size when the next one fades in. */
+#agent-app .ns-turn-status.with-tips { flex-wrap: wrap; row-gap: 0.65rem; }
+#agent-app .ns-turn-status.with-tips .ns-turn-status-text { flex: 1 1 0; white-space: normal; }
+#agent-app .waiting-tips { display: grid; flex: 1 0 100%; padding-top: 0.65rem; border-top: 1px solid var(--line); color: var(--ink); }
+#agent-app .waiting-tip { grid-area: 1 / 1; margin: 0; visibility: hidden; opacity: 0; transition: opacity 0.25s ease, visibility 0s 0.25s; }
+#agent-app .waiting-tip.is-on { visibility: visible; opacity: 1; transition: opacity 0.5s ease 0.25s, visibility 0s 0.25s; }
+#agent-app .waiting-tip strong { display: block; color: var(--leaf); font-size: 0.85em; }
+@media (prefers-reduced-motion: reduce) {
+  #agent-app .waiting-tip,
+  #agent-app .waiting-tip.is-on { transition: none; }
+}
 
 /* A deeper reading, in the chat and in a journal note: small raised source marks, and the sources as a list. */
 #agent-app .ns-msg.bot .reading-cite,

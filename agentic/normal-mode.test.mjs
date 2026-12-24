@@ -370,6 +370,104 @@ test("switched on: every outcome that is not a reading says what was sent and wh
   }
 });
 
+test("a line typed while amaphupho writes does not push its answer away, with or without a key", async () => {
+  const on = { deeper: true };
+  const dream = "I dreamed of a river beside the house.";
+  const asked = [{ role: "user", content: dream }, { role: "assistant", content: "A short reading." }, { role: "user", content: DEEPER_REQUEST }];
+  const call = { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: HANDOFF, arguments: "{}" } }] };
+  // The runtime puts what was typed meanwhile after the answer.
+  const typed = ["I was a little afraid when I woke up", "and there was a snake", "save it", "What does water mean?"].map((content) => ({ role: "user", content }));
+  for (const result of [SHOWN, { ok: false, status: "failed", sentAnything: true }]) {
+    const done = [...asked, call, { role: "tool", tool_call_id: "c1", name: HANDOFF, content: receipt("ask_amaphupho_for_deeper_reading", result) }];
+    for (const plan of [planReply, keyModeReply]) {
+      const alone = plan({ messages: done, tools: FRONT }, on).content;
+      assert.equal(alone.includes(READING), result === SHOWN);
+      for (let count = 1; count <= typed.length; count += 1) {
+        const reply = plan({ messages: [...done, ...typed.slice(0, count)], tools: FRONT }, on);
+        assert.deepEqual(reply.toolCalls, [], `${plan.name}, ${count} typed`);
+        assert.equal(reply.content, alone, `${plan.name}, ${count} typed`);
+      }
+      // The turn after it is a new one: its own line is answered, and the reading is not shown again.
+      const next = plan({ messages: [...done, typed[0], { role: "assistant", content: alone }, typed[3]], tools: FRONT }, on);
+      if (plan === keyModeReply) assert.equal(next, null, "the AI model answers it");
+      else assert.deepEqual(JSON.parse(next.toolCalls[0].function.arguments), { request: "water" });
+    }
+  }
+  // A line typed during a look-up in the dictionary is still read, as before.
+  const lookup = [{ role: "user", content: dream }, { role: "assistant", content: null, tool_calls: [] }, { role: "tool", name: DICTIONARY, content: envelope("river: a reading") }, typed[1]];
+  assert.deepEqual(JSON.parse(planReply({ messages: lookup, tools: FRONT }, on).toolCalls[0].function.arguments), { request: "snakes" });
+});
+
+test("a line typed while amaphupho writes is no dream that was told, until it is sent again", () => {
+  const on = { deeper: true };
+  const dream = "I dreamed of a river beside the house.";
+  const typed = "I was a little afraid when I woke up";
+  const visitor = (content) => ({ role: "user", content });
+  const page = (content) => ({ role: "assistant", content });
+  const before = [visitor(dream), page("A short reading.")];
+  const came = `${READING_HEADING}\n\n${READING}`;
+  const next = (chat, said, plan = planReply) => {
+    rememberWords("");
+    return JSON.parse(plan({ messages: [...chat, visitor(said)], tools: FRONT }, on).toolCalls[0].function.arguments);
+  };
+  const note = (words) => ({ request: `Save this note, using these exact words: ${words}` });
+  // The button's request and a typed one; a reading that came, and the news that there is none.
+  for (const request of [DEEPER_REQUEST, "can I have a deeper reading?"]) {
+    for (const reply of [came, "The deeper reading did not come back just now."]) {
+      const chat = [...before, visitor(request), visitor(typed), visitor("and there was a snake"), page(reply)];
+      assert.deepEqual(next(chat, "save it"), note(dream));
+      assert.equal(lastDream(), dream);
+      for (const plan of [planReply, keyModeReply]) assert.deepEqual(next(chat, DEEPER_REQUEST, plan), { dream });
+      // Sent again, as the page says: now it had its reply, so it is a line like any other.
+      assert.deepEqual(next([...chat, visitor(typed), page("A reply.")], "save it"), note(typed));
+    }
+  }
+  // With a key the AI model may read a request in words this file does not know. The reading tells.
+  const other = "Last night I saw a snake by the river, let amaphupho tell me all about it";
+  assert.deepEqual(next([...before, visitor(other), visitor(typed), page(came)], DEEPER_REQUEST, keyModeReply), { dream: other });
+  // Typed during any other work, a line gets the reply, so it counts as before.
+  assert.deepEqual(next([visitor(dream), visitor(typed), page("A reply.")], "save it"), note(typed));
+});
+
+test("the record of a deeper reading says when something was typed meanwhile, also when no reading came", async () => {
+  const asked = [{ role: "user", content: DEEPER_REQUEST }, { role: "assistant", content: null, tool_calls: [] }];
+  const typed = { role: "user", content: "I was a little afraid when I woke up" };
+  takeShown();
+  for (const router of ["browser://mock", "https://api.otari.ai/api/v1"]) {
+    const client = wiredClient(router);
+    for (const [result, kind] of [[SHOWN, "deeper"], [{ ok: false, status: "busy", sentAnything: true }, "none"]]) {
+      const done = [...asked, { role: "tool", name: HANDOFF, content: receipt("ask_amaphupho_for_deeper_reading", result) }];
+      const reply = await client.chat({ messages: [...done, typed], tools: FRONT });
+      const records = takeShown();
+      assert.deepEqual(records.map((record) => [record.kind, record.typedMeanwhile, record.full]), [[kind, true, reply.content]], router);
+      // Nothing typed: nothing to say.
+      await client.chat({ messages: done, tools: FRONT });
+      assert.deepEqual(takeShown().map((record) => [record.kind, "typedMeanwhile" in record]), kind === "deeper" ? [["deeper", false]] : [], router);
+    }
+  }
+});
+
+test("with a key: a reading that came back is shown, whatever else the AI model asked for in the same step", async () => {
+  const on = { deeper: true };
+  const asked = [{ role: "user", content: "What does a river mean, and can I have a deeper reading?" }, { role: "assistant", content: null, tool_calls: [] }];
+  const came = { role: "tool", name: HANDOFF, content: receipt("ask_amaphupho_for_deeper_reading", SHOWN) };
+  const names = { role: "tool", name: DICTIONARY, content: envelope("river: a made-up reading") };
+  const typed = { role: "user", content: "I was a little afraid when I woke up" };
+  for (const results of [[names, came], [came, names]]) {
+    for (const meanwhile of [[], [typed]]) {
+      const reply = keyModeReply({ messages: [...asked, ...results, ...meanwhile], tools: FRONT }, on);
+      assert.equal(splitShownReading(reply.content).reading, READING);
+    }
+  }
+  // The page gets its record, so the reading has a Save button.
+  takeShown();
+  await wiredClient("https://api.otari.ai/api/v1").chat({ messages: [...asked, came, names, typed], tools: FRONT });
+  assert.deepEqual(takeShown().map((record) => [record.kind, record.text]), [["deeper", READING]]);
+  // The visitor said no, so there is no reading: the AI model answers with what the dictionary said.
+  const no = { ...came, content: JSON.stringify({ action: "ask_amaphupho_for_deeper_reading", status: "cancelled" }) };
+  assert.equal(keyModeReply({ messages: [...asked, no, names], tools: FRONT }, on), null);
+});
+
 test("switched on: a reading ends with one button for a deeper reading, and nothing offers it before a dream", () => {
   assert.equal(DEEPER_BUTTON, "[Get a deeper reading](https://agentic.amaphupho.co.za/#deeper-reading)");
   assert.equal(DEEPER_NOTE, "For a deeper reading, sign in with your amaphupho account. You come straight back here, and this page asks before your dream is sent.");

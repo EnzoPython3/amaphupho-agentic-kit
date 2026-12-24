@@ -13,6 +13,7 @@ import {
   hasSavedReading,
   journalNotes,
   listJournal,
+  readingUnderWay,
   registerActions,
   resetJournalForTests,
   sameWords,
@@ -235,6 +236,38 @@ test("the deeper reading action sends only words the visitor agreed to", async (
   // This file itself cannot reach the network or open a window; amaphupho-account.js does the sending.
   assert.doesNotMatch(source, /\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource/);
   assert.doesNotMatch(source, /window\.open|location\.(href|assign|replace)|\.postMessage\s*\(/);
+});
+
+test("the page can ask whether a dream is on its way, until its answer or the news that there is none", async () => {
+  const store = new Map([["amaphupho.account.pass.v1", JSON.stringify({ token: "pass-for-tests-0123456789", expiresAt: 10 ** 15, credits: 9 })]]);
+  const waiting = [];
+  const over = {
+    base: "https://www.amaphupho.co.za",
+    origin: "https://agentic.amaphupho.co.za",
+    storage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) },
+    fetch: () => new Promise((answer, fail) => waiting.push({ answer, fail })),
+  };
+  assert.equal(readingUnderWay(), false);
+  // Nothing agreed to: nothing is on its way.
+  await deeperReading({}, over);
+  assert.equal(waiting.length, 0);
+  assert.equal(readingUnderWay(), false);
+
+  const endings = {
+    "a reading": (one) => one.answer({ ok: true, status: 200, json: async () => ({ reading: "A made-up reading for the test.", credits_left: 8 }) }),
+    "an error": (one) => one.answer({ ok: false, status: 500, json: async () => ({}) }),
+    "no answer": (one) => one.fail(new TypeError("no network")),
+  };
+  for (const [name, end] of Object.entries(endings)) {
+    approveDream("I was in a river with my grandmother.");
+    const under = deeperReading({}, over);
+    // The yes is used up at once, so from here only this tells the page to keep waiting.
+    assert.equal(hasApprovedDream(), false, name);
+    assert.equal(readingUnderWay(), true, name);
+    end(waiting.pop());
+    await under;
+    assert.equal(readingUnderWay(), false, name);
+  }
 });
 
 test("the page can ask which words a deeper reading was written for, and the action's answer never says", async () => {
