@@ -9,6 +9,7 @@ import { drawReading, sameLetters } from "./reading-view.js";
 import { hasSavedReading, sameWords, saveReadingNote, setReadingsSource, wordsSentFor } from "./site-actions.js";
 
 const DEEPER_READING_ACTION = "ask_amaphupho_for_deeper_reading";
+const CUT_OFF = "Your sign-in was cut off before it was finished. Nothing was sent and no credit was used. You can sign in again here.";
 
 function line(tag, text, className) {
   const el = document.createElement(tag);
@@ -24,10 +25,11 @@ function line(tag, text, className) {
  *
  * :param dream: The dream to show, as told in the chat.
  * :param pass: { credits } when this tab is signed in to amaphupho, or null.
+ * :param news: Something to say first when the box offers the sign-in, or "".
  * :return: A promise of { choice, dream }. choice is "send", "signin", "signout" or "no"
  *     ("Not now", Escape or close). dream holds the words as they stand in the box.
  */
-export function deeperReadingBox(dream, pass) {
+export function deeperReadingBox(dream, pass, news = "") {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "confirm-dialog deeper-dialog";
@@ -92,8 +94,14 @@ export function deeperReadingBox(dream, pass) {
       go.type = "button";
       go.addEventListener("click", () => finish("signin"));
       row.append(go, no);
+      dialog.append(heading);
+      if (news) {
+        const told = line("p", news, "confirm-news");
+        told.id = `confirm-news-${Date.now()}`;
+        dialog.setAttribute("aria-describedby", told.id);
+        dialog.append(told);
+      }
       dialog.append(
-        heading,
         line("p", "A deeper reading is written by amaphupho, with your own amaphupho account and 1 of your credits.", "confirm-asked"),
         line("p", "You sign up or sign in on amaphupho.co.za and come straight back to this page."),
         line("p", "Your dream is not sent yet. It waits in this tab, and this page asks again before it is sent."),
@@ -140,15 +148,16 @@ let asking = false;
  * from the sign-in. A yes keeps the exact words for one sending. A sign-in leaves this page.
  *
  * :param dream: The dream to show in the box.
+ * :param news: Something to say first when the box offers the sign-in, or "".
  * :return: A promise of true when the visitor pressed "Send my dream".
  */
-async function askForDeeperReading(dream) {
+async function askForDeeperReading(dream, news = "") {
   if (asking) return false;
   asking = true;
   try {
     const opened = String(dream || "").trim();
     if (opened) desk.lastAsked = opened;
-    const answer = await deeperReadingBox(dream, currentPass());
+    const answer = await deeperReadingBox(dream, currentPass(), news);
     if (answer.choice === "send") {
       // The visitor may have changed the words in the box. The journal keeps the words it opened with.
       desk.sendings.unshift({ sent: answer.dream, words: opened || answer.dream });
@@ -213,9 +222,9 @@ async function sendToChat(text) {
 }
 
 /** Ask, and on a yes let the assistant fetch the reading, so it arrives as a normal chat reply. */
-async function startDeeperReading(dream) {
+async function startDeeperReading(dream, news = "") {
   if (!deeperReadingOpen()) return;
-  if (!(await askForDeeperReading(dream))) return;
+  if (!(await askForDeeperReading(dream, news))) return;
   if (!(await sendToChat(DEEPER_REQUEST))) {
     // The chat never became free: drop the yes, so nothing is sent later without a new one.
     takeApprovedDream();
@@ -540,17 +549,22 @@ function startReadings(root) {
   window.addEventListener("amaphupho:journal", () => desk.replies.forEach(showSaved));
   // The browser brought the whole page back with Back: the chat is still here.
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) dropKept();
+    if (!event.persisted) return;
+    dropKept();
+    resumeDeeperReading();
   });
   tryStep("Putting the chat back", () => putChatBack(root));
 }
 
-/** Back from the sign-in: show the dream again, so one press sends it. */
+/**
+ * Back from the sign-in: show the dream again, so one press sends it. When the visitor left the
+ * return page too early, say so and offer the sign-in again, with the same dream.
+ */
 function resumeDeeperReading() {
   const back = takeReturn();
   if (!back) return;
   document.querySelector("#agent-app")?.scrollIntoView({ block: "start" });
-  startDeeperReading(back.dream);
+  startDeeperReading(back.dream, back.cutOff ? CUT_OFF : "");
 }
 
 /**

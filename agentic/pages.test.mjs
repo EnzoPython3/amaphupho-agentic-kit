@@ -443,10 +443,15 @@ test("the return page from the amaphupho sign-in has no chat and hides the one-t
   assert.match(page, /<script type="module" src="\.\/amaphupho-return\.js"><\/script>/);
   assert.equal((page.match(/<script/g) || []).length, 1);
   assert.doesNotMatch(page, /id="agent-app"|runtime\/|site\.js|journal-ui/);
-  assert.match(page, /<a class="btn" id="return-link" href="\/#agent-app">Back to the chat<\/a>/);
-  assert.match(page, /id="return-note" role="status"/);
+  // Leaving the page while it waits cuts the sign-in off, so its button is hidden from the start.
+  assert.match(page, /<p id="return-way" hidden><a class="btn" id="return-link" href="\/#agent-app">Back to the chat<\/a><\/p>/);
+  // The page's own words must stay true when its script never loads. The script puts its own in their place.
+  assert.match(page, /id="return-note" role="status">Finishing your sign-in\. If this page is still here after a minute, press Home above and start again from the chat\.</);
+  assert.equal(script.includes("Finishing your sign-in. This can take a few seconds. Please wait here: the chat opens by itself."), true);
+  for (const bar of ['<header class="site-header">', '<footer class="site-footer">']) assert.equal(page.includes(bar), true, bar);
   // The code is taken out of the address before anything else happens.
-  assert.equal(script.indexOf("history.replaceState") < script.indexOf("finishSignIn(search)"), true);
+  assert.equal(script.includes("finishSignIn(search, over)"), true);
+  assert.equal(script.indexOf("history.replaceState") < script.indexOf("finishSignIn(search, over)"), true);
   assert.deepEqual(script.match(/from ['"][^'"]+['"]/g), ['from "./amaphupho-account.js"']);
   assert.doesNotMatch(script, /innerHTML|localStorage|document\.cookie/);
   for (const text of [page, script]) assert.doesNotMatch(text, /[\u2013\u2014]|Amaphupho|lexicon/);
@@ -463,7 +468,11 @@ test("the box asks before a dream is sent, and says what it costs", () => {
     "Nothing else is sent: not your journal, not this chat.",
     "Your dream is not sent yet.",
     "Sign out of amaphupho on this page",
+    "Your sign-in was cut off before it was finished. Nothing was sent and no credit was used. You can sign in again here.",
   ]) assert.equal(site.includes(words), true, words);
+  assert.match(site, /startDeeperReading\(back\.dream, back\.cutOff \? CUT_OFF : ""\)/);
+  // Also when the browser brings the chat page back whole with Back.
+  assert.match(site, /if \(!event\.persisted\) return;\s+dropKept\(\);\s+resumeDeeperReading\(\);/);
   // Switched off, the page's question is skipped because nothing is sent.
   assert.match(site, /if \(!deeperReadingOpen\(\)\) return true;/);
   // The sign-in stays in this tab: no new window is opened for it.

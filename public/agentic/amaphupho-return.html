@@ -26,8 +26,9 @@
       <main>
         <section class="panel">
           <h1>Back from the sign-in</h1>
-          <p id="return-note" role="status">One moment. Taking you back to the chat.</p>
-          <p><a class="btn" id="return-link" href="/#agent-app">Back to the chat</a></p>
+          <p id="return-note" role="status">Finishing your sign-in. If this page is still here after a minute, press Home above and start again from the chat.</p>
+          <!-- Hidden until the sign-in has failed or takes too long: leaving this page cuts it off. -->
+          <p id="return-way" hidden><a class="btn" id="return-link" href="/#agent-app">Back to the chat</a></p>
         </section>
       </main>
 

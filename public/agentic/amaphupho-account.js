@@ -139,6 +139,8 @@ export async function signInAddress(dream, returnTo, over) {
   const verifier = randomText(env, 32);
   const kept = write(env, KEYS.pending, { state, verifier, dream: tidyDream(dream), returnTo: safeReturn(returnTo), at: env.now() });
   if (!kept) return "";
+  // A new sign-in: nothing is left of an older one that was cut off.
+  drop(env, KEYS.back);
   const address = new URL(CONNECT_PATH, env.base);
   address.search = new URLSearchParams({
     client_id: env.origin,
@@ -153,13 +155,33 @@ export async function signInAddress(dream, returnTo, over) {
 }
 
 /**
+ * The page the visitor goes back to. The return page asks before the sign-in is finished.
+ *
+ * :param over: For tests: other values for the outside world.
+ * :return: "/" or "/agentic/".
+ */
+export function returnPlace(over) {
+  return safeReturn(read(world(over), KEYS.pending)?.returnTo);
+}
+
+/**
+ * A dream that waits while there is no pass: the visitor left the return page before the
+ * sign-in was finished. One that is as old as a sign-in may take is no longer news.
+ */
+function readCutOff(env) {
+  const back = read(env, KEYS.back);
+  if (!back || readPass(env)) return null;
+  return env.now() - Number(back.at) <= SIGN_IN_WINDOW_MS ? back : null;
+}
+
+/**
  * Finish a sign-in on the return page. Checks the visitor comes back from the sign-in this tab
  * started, swaps the one-time code for a short-lived pass, and keeps the pass in this tab.
  *
  * :param search: The return page's query string, such as "?code=...&state=...".
  * :param over: For tests: other values for the outside world.
  * :return: A promise of { ok, returnTo, reason }. reason is "cancelled", "state", "late",
- *     "no_sign_in", "off" or "failed" when ok is false.
+ *     "no_sign_in", "cut_off", "off" or "failed" when ok is false.
  */
 export async function finishSignIn(search, over) {
   const env = world(over);
@@ -168,13 +190,20 @@ export async function finishSignIn(search, over) {
   drop(env, KEYS.pending);
   const returnTo = safeReturn(pending?.returnTo);
   if (!deeperReadingOpen(env)) return { ok: false, returnTo, reason: "off" };
-  if (!pending || typeof pending.state !== "string" || typeof pending.verifier !== "string") return { ok: false, returnTo, reason: "no_sign_in" };
+  if (!pending || typeof pending.state !== "string" || typeof pending.verifier !== "string") {
+    // Back on this page after leaving it too early, with a reload for example. The code is spent.
+    const cut = readCutOff(env);
+    return cut ? { ok: false, returnTo: safeReturn(cut.returnTo), reason: "cut_off" } : { ok: false, returnTo, reason: "no_sign_in" };
+  }
   const params = new URLSearchParams(String(search || ""));
   if (params.get("state") !== pending.state) return { ok: false, returnTo, reason: "state" };
   if (params.get("error")) return { ok: false, returnTo, reason: params.get("error") === "access_denied" ? "cancelled" : "failed" };
   if (env.now() - Number(pending.at) > SIGN_IN_WINDOW_MS) return { ok: false, returnTo, reason: "late" };
   const code = params.get("code");
   if (!code || !env.fetch) return { ok: false, returnTo, reason: "failed" };
+  // From here the page waits for amaphupho, and leaving it cuts the sign-in off. The dream waits
+  // for the chat page already, so that page can tell: a dream and no pass means cut off.
+  write(env, KEYS.back, { dream: tidyDream(pending.dream), returnTo, at: env.now() });
   let data;
   try {
     const response = await env.fetch(new URL(TOKEN_PATH, env.base).href, {
@@ -185,23 +214,31 @@ export async function finishSignIn(search, over) {
       cache: "no-store",
       referrerPolicy: "no-referrer",
     });
-    if (!response.ok) return { ok: false, returnTo, reason: "failed" };
-    data = await response.json();
+    data = response.ok ? await response.json() : null;
   } catch {
+    // No answer. Some browsers stop the request a moment before they leave the page, so this may
+    // be a visitor who is leaving: the dream stays, and the chat page says what happened.
     return { ok: false, returnTo, reason: "failed" };
   }
   const token = typeof data?.access_token === "string" ? data.access_token : "";
   const lasts = Number(data?.expires_in);
-  if (token.length < 16 || token.length > 4096 || !(lasts > 0)) return { ok: false, returnTo, reason: "failed" };
-  const kept = write(env, KEYS.pass, {
+  const fits = token.length >= 16 && token.length <= 4096 && lasts > 0;
+  const kept = fits && write(env, KEYS.pass, {
     token,
     expiresAt: env.now() + Math.min(lasts * 1000, LONGEST_PASS_MS),
     credits: Number.isInteger(data.credits) && data.credits >= 0 ? data.credits : null,
   });
-  if (!kept) return { ok: false, returnTo, reason: "failed" };
+  if (!kept) {
+    drop(env, KEYS.back);
+    return { ok: false, returnTo, reason: "failed" };
+  }
   // The chat page shows the dream again, so the visitor can send it with one press.
-  write(env, KEYS.back, { dream: tidyDream(pending.dream) });
   return { ok: true, returnTo, reason: "" };
+}
+
+/** Forget a sign-in that did not finish, once the visitor has read so on the return page. */
+export function forgetReturn(over) {
+  drop(world(over), KEYS.back);
 }
 
 function readPass(env) {
@@ -236,14 +273,17 @@ export function forgetPass(over) {
  * The dream kept across the sign-in, once. The chat page asks for it when it loads.
  *
  * :param over: For tests: other values for the outside world.
- * :return: { dream } when the visitor has just come back signed in, or null.
+ * :return: { dream } when the visitor has just come back signed in, { dream, cutOff: true } when
+ *     they left the return page before the sign-in was finished, or null.
  */
 export function takeReturn(over) {
   const env = world(over);
   const back = read(env, KEYS.back);
+  const cutOff = Boolean(readCutOff(env));
   drop(env, KEYS.back);
-  if (!back || !readPass(env)) return null;
-  return { dream: tidyDream(back.dream) };
+  if (!back) return null;
+  if (cutOff) return { dream: tidyDream(back.dream), cutOff };
+  return readPass(env) ? { dream: tidyDream(back.dream) } : null;
 }
 
 // The words the visitor has just agreed to send, for one sending. Kept in memory only.

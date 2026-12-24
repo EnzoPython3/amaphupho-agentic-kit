@@ -697,6 +697,13 @@ textarea { min-height: 8rem; resize: vertical; }
 .confirm-dialog h2:focus { outline: none; }
 .confirm-dialog p { margin: 0 0 0.75rem; color: var(--muted); }
 .confirm-dialog .confirm-asked { color: var(--ink); }
+.confirm-dialog .confirm-news {
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--clay);
+  background: var(--paper);
+  border-radius: 0.4rem;
+  color: var(--ink);
+}
 .confirm-dialog .confirm-words {
   display: block;
   margin-top: 0.35rem;
