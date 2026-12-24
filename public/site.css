@@ -249,6 +249,7 @@ textarea { min-height: 8rem; resize: vertical; }
   border-radius: 0.7rem;
   padding: 0.8rem 0.9rem;
   background: #fff;
+  overflow-wrap: anywhere;
 }
 .note h3 { margin: 0 0 0.2rem; font-size: 1.05rem; }
 .note time, .muted { color: var(--muted); font-size: 0.92rem; }
@@ -579,6 +580,78 @@ textarea { min-height: 8rem; resize: vertical; }
 #agent-app .ns-msg.bot a[href$="#deeper-reading"]:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
 @media (max-width: 600px) {
   #agent-app .ns-msg.bot a[href$="#deeper-reading"] { min-height: 44px; }
+}
+
+/* Save to my journal, under a reading: a quieter button than the deeper reading, and its one line of news. */
+#agent-app .ns-msg.bot .reading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.8rem; }
+#agent-app .ns-msg.bot .reading-save {
+  min-height: 2.5rem;
+  padding: 0.45rem 1.15rem;
+  border: 1px solid var(--leaf);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--leaf);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#agent-app .ns-msg.bot .reading-save:hover,
+#agent-app .ns-msg.bot .reading-save.is-saved { background: var(--leaf-soft); }
+#agent-app .ns-msg.bot .reading-save:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
+#agent-app .ns-msg.bot .reading-status { flex: 1 1 14rem; color: var(--muted); font-size: 0.9em; }
+
+/* A deeper reading, in the chat and in a journal note: small raised source marks, and the sources as a list. */
+#agent-app .ns-msg.bot .reading-cite,
+#journal .note-reading .reading-cite { font-size: 0.75em; font-weight: 600; line-height: 0; }
+#agent-app .ns-msg.bot .reading-cite a,
+#journal .note-reading .reading-cite a { margin: 0 -0.2em; padding: 0.4em 0.2em; border-radius: 0.3em; color: var(--leaf); text-decoration: none; }
+#agent-app .ns-msg.bot .reading-cite a:hover,
+#journal .note-reading .reading-cite a:hover { text-decoration: underline; }
+#agent-app .ns-msg.bot .reading-cite a:focus-visible,
+#journal .note-reading .reading-cite a:focus-visible { outline: 3px solid var(--clay); outline-offset: 0; }
+#agent-app .ns-msg.bot .reading-sources-title,
+#journal .note-reading .reading-sources-title { margin: 1.1em 0 0.5em; padding-top: 0.9em; border-top: 1px solid var(--line); font-size: 1.05em; }
+#agent-app .ns-msg.bot .reading-sources,
+#journal .note-reading .reading-sources { margin: 0; padding: 0; list-style: none; font-size: 0.92em; }
+#agent-app .ns-msg.bot .reading-sources li,
+#journal .note-reading .reading-sources li { margin: 0 0 0.5em; padding-left: 2.2em; overflow-wrap: anywhere; scroll-margin: 0.75rem; }
+#agent-app .ns-msg.bot .reading-sources li:focus,
+#journal .note-reading .reading-sources li:focus { outline: 3px solid var(--clay); outline-offset: 2px; border-radius: 0.3rem; }
+#agent-app .ns-msg.bot .reading-mark,
+#journal .note-reading .reading-mark { display: inline-block; min-width: 1.95em; margin-left: -2.2em; color: var(--leaf); font-weight: 600; }
+
+/* A title or a line of words over a group of sources. */
+#agent-app .ns-msg.bot .reading-group,
+#journal .note-reading .reading-group { margin: 0.8em 0 0.5em; font-size: 0.95em; }
+#agent-app .ns-msg.bot .reading-group > *,
+#journal .note-reading .reading-group > * { margin: 0 0 0.3em; font: inherit; }
+#agent-app .ns-msg.bot .reading-group :is(h2, h3, h4, h5, h6),
+#journal .note-reading .reading-group :is(h2, h3, h4, h5, h6) { font-weight: 600; }
+/* On a touch screen a mark takes a press a little beside it too, and two marks side by side stand apart.
+   Two numbers in one mark stay close together: their room is on the outer sides. */
+@media (max-width: 600px), (pointer: coarse) {
+  #agent-app .ns-msg.bot .reading-cite a,
+  #journal .note-reading .reading-cite a { margin-inline: -0.75em; padding-inline: 0.75em; }
+  #agent-app .ns-msg.bot .reading-cite a:not(:first-child),
+  #journal .note-reading .reading-cite a:not(:first-child) { margin-left: -0.2em; padding-left: 0.2em; }
+  #agent-app .ns-msg.bot .reading-cite a:not(:last-child),
+  #journal .note-reading .reading-cite a:not(:last-child) { margin-right: -0.2em; padding-right: 0.2em; }
+  #agent-app .ns-msg.bot .reading-cite-next,
+  #journal .note-reading .reading-cite-next { margin-left: 0.87em; }
+}
+
+/* The readings kept with a journal note, each folded away until it is opened. */
+#journal .note-reading { margin-top: 0.6rem; border-top: 1px solid var(--paper-deep); }
+#journal .note-reading > summary { padding: 0.55rem 0; color: var(--leaf); font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+#journal .note-reading > summary:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
+#journal .note-reading-text { padding-bottom: 0.4rem; font-size: 0.95rem; }
+#journal .note-reading-text p { white-space: pre-line; }
+#journal .note-reading-text a { color: var(--leaf); }
+#journal .note-reading-text :is(h2, h3) { margin: 0.9em 0 0.4em; font-family: inherit; font-size: 1.1em; font-weight: 700; line-height: 1.25; }
+#journal .note-reading-text ul { list-style: disc; }
+@media (max-width: 600px) {
+  #agent-app .ns-msg.bot .reading-save { min-height: 44px; }
+  #journal .note-reading > summary { padding: 0.7rem 0; }
 }
 
 @media (max-width: 860px) {

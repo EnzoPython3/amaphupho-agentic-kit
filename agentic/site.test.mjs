@@ -10,11 +10,15 @@ import {
   plainLogLine,
   plainConsentLine,
   plainConnectNote,
+  modeLine,
   modelChoices,
+  recordOfKept,
+  wordsForBox,
   SETUP_HEADING,
   MODEL_SITE,
   MODEL_OTHER,
 } from "../public/agentic/site.js";
+import { DEEPER_BUTTON, DEEPER_NOTE, FOR_REFLECTION, READING_HEADING, SAVE_BUTTON } from "../public/agentic/normal-mode.js";
 
 const DASH = /[\u2013\u2014]/;
 const RUNTIME = [
@@ -120,4 +124,46 @@ test("the model drop-down lists only the models the runtime lists", () => {
   // The page script carries no model name of its own.
   const script = readFileSync(new URL("../public/agentic/site.js", import.meta.url), "utf8");
   assert.doesNotMatch(script, /qwen|gpt-|claude-|gemini|llama/i);
+});
+
+test("the line above the chat names the one time a dream leaves the page, only when that is switched on", () => {
+  const plain = "Nothing you type in the chat or journal leaves this browser, except symbol names after you agree on a card.";
+  assert.equal(modeLine("normal", false), plain);
+  assert.equal(modeLine("normal", true), `${plain} A deeper reading is the one time a dream leaves this page.`);
+  for (const kind of ["key", "nokey", "site"]) assert.equal(modeLine(kind, true), modeLine(kind, false), kind);
+  // The same sentence stands in the page's own privacy note.
+  for (const page of ["../public/index.html", "../public/agentic/index.html"]) {
+    assert.match(readFileSync(new URL(page, import.meta.url), "utf8"), /A deeper reading is the one time a dream leaves this page\./);
+  }
+});
+
+test("the box for a deeper reading opens with the words of the reading its button is under", () => {
+  const short = { kind: "short", words: "a river by the house?" };
+  assert.equal(wordsForBox(short, "an older dream", "the newest dream"), "a river by the house?");
+  // A second try has no reading of its own: the words of the first try come back.
+  assert.equal(wordsForBox(null, "the dream that did not come back", "the newest dream"), "the dream that did not come back");
+  assert.equal(wordsForBox({ kind: "deeper", words: "other words" }, "", "the newest dream"), "the newest dream");
+  assert.equal(wordsForBox(undefined, "", "the newest dream"), "the newest dream");
+  assert.equal(wordsForBox({ kind: "short", words: "" }, "", ""), "");
+  assert.equal(wordsForBox(null, "", undefined), "");
+});
+
+test("a reply that was kept for the sign-in gets its record back only when it is that kind of reading", () => {
+  const reading = `**River**: a made-up line.\n\n${FOR_REFLECTION}`;
+  const short = `${reading}\n\n${SAVE_BUTTON}\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`;
+  const made = recordOfKept({ role: "assistant", text: short, kind: "short", words: "a river" });
+  assert.deepEqual(made, { kind: "short", words: "a river", text: reading, full: short });
+  const deeper = `${READING_HEADING}\n\nA made-up title\n\nWords[1].\n\nSources\n[1] One.\n\nCredits left on your amaphupho account: 2.`;
+  const back = recordOfKept({ role: "assistant", text: deeper, kind: "deeper", words: "a river" });
+  assert.equal(back.text, "A made-up title\n\nWords[1].\n\nSources\n[1] One.");
+  assert.equal(back.credits, "Credits left on your amaphupho account: 2.");
+  assert.deepEqual([back.kind, back.words, back.full], ["deeper", "a river", deeper]);
+  // The kind must fit the text, and the words must be known.
+  assert.equal(recordOfKept({ text: short, kind: "deeper", words: "a river" }), null);
+  assert.equal(recordOfKept({ text: deeper, kind: "short", words: "a river" }), null);
+  assert.equal(recordOfKept({ text: reading, kind: "short", words: "a river" }), null, "a reply without the Save link was never a reading with a button");
+  assert.equal(recordOfKept({ text: `${reading} ${SAVE_BUTTON}`, kind: "short", words: "a river" }), null);
+  for (const odd of [null, undefined, {}, { text: short }, { text: short, kind: "short" }, { text: short, kind: "short", words: "" }, { text: 5, kind: "short", words: "a" }, { text: short, kind: "other", words: "a" }]) {
+    assert.equal(recordOfKept(odd), null);
+  }
 });

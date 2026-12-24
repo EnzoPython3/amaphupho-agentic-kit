@@ -125,8 +125,41 @@ test("the hero has one button, and a deeper reading is offered under a reading, 
   assert.match(css, /a\[href\$="#deeper-reading"\]:focus-visible \{ outline: 3px solid var\(--clay\)/);
   assert.doesNotMatch(css, /a\[href="https:\/\/www\.amaphupho\.co\.za\/"\]/);
   const site = read("public/agentic/site.js");
+  // Save to my journal is a real button, quieter than the deeper reading, and thumb-sized on a phone.
+  assert.match(css, /#agent-app \.ns-msg\.bot \.reading-save \{[^}]*border: 1px solid var\(--leaf\);[^}]*border-radius: 999px;[^}]*background: transparent;/);
+  assert.match(css, /#agent-app \.ns-msg\.bot \.reading-save \{ min-height: 44px; \}/);
+  assert.match(css, /\.reading-save:focus-visible \{ outline: 3px solid var\(--clay\)/);
   assert.match(site, /closest\('a\[href\$="#deeper-reading"\]'\)/);
   assert.match(site, /event\.preventDefault\(\);\s*startDeeperReading\(/);
+});
+
+test("the pages say that a note keeps the reading too, and that the chat waits in the tab during the sign-in", () => {
+  for (const html of [home, assistantPage]) {
+    const words = visible(html);
+    assert.match(words, /Read the short notes that come back\. Press Save to my journal under them to keep your words and the reading in your private journal\./);
+    assert.doesNotMatch(words, /Say save it/);
+    assert.match(visible(block(html, "deeper-note", "p")), /While you sign in, your recent chat is kept in this tab, so it can be put back when you come back\. $/);
+  }
+  const site = read("public/agentic/site.js");
+  assert.match(site, /Your recent chat is kept in this tab, so it can be put back when you come back\. Notes in your journal stay as they are\./);
+  assert.doesNotMatch(site, /chat starts fresh when you come back/);
+});
+
+test("a reading is drawn from text only, and the kept chat stays in the tab under one name", () => {
+  const drawn = ["public/agentic/reading-view.js", "public/agentic/chat-keep.js", "public/journal-ui.js", "public/agentic/site.js"];
+  for (const file of drawn) assert.doesNotMatch(read(file), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment/, file);
+  for (const file of drawn.slice(0, 2)) {
+    const code = read(file);
+    assert.doesNotMatch(code, /localStorage|indexedDB|document\.cookie|\bfetch\(|XMLHttpRequest|sendBeacon/, file);
+    assert.doesNotMatch(code, /^import\b/m, `${file} imports nothing`);
+  }
+  const names = read("public/agentic/chat-keep.js").match(/"amaphupho\.[\w.]+"/g);
+  assert.deepEqual(names, ['"amaphupho.chat.kept.v1"']);
+  // The page hands it the tab's storage, never the browser's own.
+  const site = read("public/agentic/site.js");
+  assert.match(site, /keepChat\(window\.sessionStorage,/);
+  assert.match(site, /takeKeptChat\(window\.sessionStorage,/);
+  assert.doesNotMatch(site, /localStorage/);
 });
 
 test("the top menu has no link to the assistant page", () => {
@@ -141,7 +174,7 @@ test("the top menu has no link to the assistant page", () => {
 
 test("the copy rules hold on every page and in the page code", () => {
   const pages = ["public/index.html", "public/agentic/index.html", "public/404.html", "public/thanks.html", "agentic-peers/dream-symbol-lexicon/index.html"];
-  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "agentic-peers/dream-symbol-lexicon/site.js"];
+  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "public/agentic/reading-view.js", "public/agentic/chat-keep.js", "agentic-peers/dream-symbol-lexicon/site.js"];
   for (const file of [...pages, ...code]) {
     const text = read(file);
     assert.doesNotMatch(text, /[\u2013\u2014]/, `${file} has an em or en dash`);
@@ -198,7 +231,7 @@ test("no cookies: the privacy line is on both pages and nothing in the code can 
   for (const html of [home, assistantPage]) {
     assert.match(visible(block(html, "privacy", "section")), /No cookies and no tracking\. Your notes, and a key if you add one, are kept in this browser's own storage\./);
   }
-  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "agentic-peers/dream-symbol-lexicon/site.js"];
+  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "public/agentic/reading-view.js", "public/agentic/chat-keep.js", "agentic-peers/dream-symbol-lexicon/site.js"];
   for (const file of code) assert.doesNotMatch(read(file), /document\.cookie/, `${file} touches document.cookie`);
   const hosting = ["netlify.toml", "agentic-peers/dream-symbol-lexicon/netlify.toml", "public/_headers", "agentic-peers/dream-symbol-lexicon/_headers", "cloudflare/updates/src/signup.js", "cloudflare/updates/src/index.ts"];
   for (const file of hosting) {

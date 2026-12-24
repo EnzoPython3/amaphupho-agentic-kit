@@ -10,6 +10,7 @@ import {
   DEEPER_NOTE,
   DEEPER_REQUEST,
   DICTIONARY,
+  FOR_REFLECTION,
   HANDOFF,
   KEEPER,
   LIST,
@@ -18,15 +19,22 @@ import {
   PATTERNS,
   READING_HEADING,
   SAVE,
-  addDeeperButton,
+  SAVE_BUTTON,
+  addReadingButtons,
   installNormalMode,
   keyModeReply,
   lastDream,
   mayAskDictionary,
   namesIn,
   planReply,
+  readingOnly,
+  rememberWords,
   roleOf,
+  savedLine,
+  splitShownReading,
+  takeShown,
   tidyDictionaryCall,
+  titleFor,
   withoutReadings,
 } from "../public/agentic/normal-mode.js";
 import {
@@ -188,6 +196,8 @@ test("names alone get a reading, without the line about a sentence", () => {
   assertPlain(page.answer);
   assert.equal(page.answer.includes("stayed in this browser"), false);
   assert.equal(page.answer.includes("save it"), false);
+  // The Save button is there for names alone too: it keeps the names and the reading.
+  assert.equal(page.answer.endsWith(`\n\n${FOR_REFLECTION}\n\n${SAVE_BUTTON}`), true);
 });
 
 test("a dream with no known symbol gets a kind reply and contacts nobody", () => {
@@ -283,6 +293,9 @@ test("switched off: a deeper reading is not offered, and asking for one sends no
     assert.doesNotMatch(page.answer, link, said);
     assert.doesNotMatch(page.answer, /deeper reading/i, said);
     assert.equal(page.answer.includes(DEEPER_NOTE), false);
+    // The reading closes with the wording line and the Save button, and nothing after them.
+    assert.equal(page.answer.endsWith(`\n\n${FOR_REFLECTION}\n\n${SAVE_BUTTON}`), true, said);
+    assert.equal((page.answer.match(/\]\([^)]*#save-to-journal\)/g) || []).length, 1, said);
   }
   for (const said of ["I would like a deeper reading.", "Can I get a full interpretation?", DEEPER_REQUEST]) {
     const page = runPage(said);
@@ -366,13 +379,55 @@ test("switched on: a reading ends with one button for a deeper reading, and noth
     // The note, then the button on a line of its own, as the last thing in the reply.
     assert.equal(page.answer.endsWith(`\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`), true, said);
     assert.equal((page.answer.match(link) || []).length, 1, said);
+    // Before them: the wording line, then the Save button. One link of each kind.
+    assert.equal(page.answer.endsWith(`\n\n${FOR_REFLECTION}\n\n${SAVE_BUTTON}\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`), true, said);
+    assert.equal((page.answer.match(/\]\([^)]*#save-to-journal\)/g) || []).length, 1, said);
     assertPlain(page.answer);
   }
   // No reading yet: no button.
   for (const said of ["hello", "", "I dreamed about my grandmother's car", "What have I written in my journal?", "Which symbols come back in my journal?", "save this: a river beside the house"]) {
-    assert.doesNotMatch(runPage(said, { deeper: true }).answer, /deeper reading|#deeper-reading/i, said);
+    assert.doesNotMatch(runPage(said, { deeper: true }).answer, /deeper reading|#deeper-reading|#save-to-journal/i, said);
   }
   assert.doesNotMatch(runPage("snakes, water", { consent: "decline", deeper: true }).answer, link);
+  assert.doesNotMatch(runPage("snakes, water", { consent: "decline", deeper: true }).answer, /#save-to-journal/);
+});
+
+test("the short reading closes with the wording the visitor chose, and never tells them to type save it", () => {
+  assert.equal(FOR_REFLECTION, "These short notes are for reflection, not prediction.");
+  assert.equal(SAVE_BUTTON, "[Save to my journal](https://agentic.amaphupho.co.za/#save-to-journal)");
+  for (const deeper of [false, true]) {
+    for (const said of [BUG_SENTENCE, "snakes, water"]) {
+      const answer = runPage(said, { deeper }).answer;
+      assert.equal(answer.split("\n\n").includes(FOR_REFLECTION), true, said);
+      assert.doesNotMatch(answer, /not predictions|Say \*\*save it\*\*/, said);
+    }
+  }
+});
+
+test("a shown reading can be taken apart again, for the journal", () => {
+  // A short reading without the page's buttons and the line that offers a deeper reading.
+  for (const deeper of [false, true]) {
+    const answer = runPage(BUG_SENTENCE, { deeper }).answer;
+    const reading = readingOnly(answer);
+    assert.equal(reading.endsWith(FOR_REFLECTION), true);
+    assert.equal(reading.startsWith("Here is what the dream symbol dictionary says about"), true);
+    for (const gone of [SAVE_BUTTON, DEEPER_NOTE, DEEPER_BUTTON, "#save-to-journal", "#deeper-reading"]) assert.equal(reading.includes(gone), false, gone);
+    assert.equal(answer.startsWith(reading), true, "nothing in the reading itself is changed");
+  }
+  assert.equal(readingOnly(runPage(BUG_SENTENCE, { deeper: true }).answer), readingOnly(runPage(BUG_SENTENCE, { deeper: false }).answer));
+  assert.equal(readingOnly(`A model's words.\n\n${SAVE_BUTTON}\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`), "A model's words.");
+  assert.equal(readingOnly(""), "");
+  assert.equal(readingOnly(null), "");
+
+  // A deeper reading: amaphupho's own words and the credits line, the reverse of how it is shown.
+  const dream = "Last night I walked with my grandmother to the river and we saw cattle in the water.";
+  const shown = runPage(DEEPER_REQUEST, { deeper: true, history: [{ role: "user", content: dream }] }).answer;
+  assert.deepEqual(splitShownReading(shown), { reading: READING, credits: "Credits left on your amaphupho account: 2." });
+  const noCredits = runPage(DEEPER_REQUEST, { deeper: true, history: [{ role: "user", content: dream }], handoff: { ...SHOWN, creditsLeft: undefined } }).answer;
+  assert.deepEqual(splitShownReading(noCredits), { reading: READING, credits: "" });
+  for (const other of ["", null, "A short reading.", READING_HEADING, `${READING_HEADING}\n\n`, `${READING_HEADING}\n\n   `, `Before. ${READING_HEADING}\n\nWords.`, runPage(BUG_SENTENCE, { deeper: true }).answer]) {
+    assert.equal(splitShownReading(other), null, String(other).slice(0, 30));
+  }
 });
 
 test("the page remembers the last dream told, for the box that asks before it is sent", () => {
@@ -426,21 +481,47 @@ test("with a key: the page answers the deeper reading steps itself and keeps the
   const plain = { messages: [{ role: "user", content: dream }], tools: FRONT };
   assert.equal(withoutReadings(plain), plain);
 
-  // Under a symbol reading the page adds the button, once, whatever the AI model wrote.
+  // Under a symbol reading the page adds its buttons, once, whatever the AI model wrote.
   const read = { messages: afterDictionary, tools: FRONT, onContentDelta: (text) => streamed.push(text) };
   const streamed = [];
-  const reply = addDeeperButton({ content: "Here is what the dictionary says.", toolCalls: [], finishReason: "stop" }, read, on);
+  // This reading came with no request on record, so the page cannot tell whose words it answers: no Save button.
+  const reply = addReadingButtons({ content: "Here is what the dictionary says.", toolCalls: [], finishReason: "stop" }, read, on);
   assert.equal(reply.content, `Here is what the dictionary says.\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`);
   assert.deepEqual(streamed, [`\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`]);
-  assert.equal(addDeeperButton(reply, read, on).content, reply.content);
+  assert.equal(addReadingButtons(reply, read, on).content, reply.content);
   assert.deepEqual(streamed.length, 1);
-  const untouched = (made, request, options) => addDeeperButton({ ...made }, request, options).content === made.content;
-  assert.equal(untouched({ content: "Here.", toolCalls: [], finishReason: "stop" }, read, { deeper: false }), true, "switched off");
+  const untouched = (made, request, options) => addReadingButtons({ ...made }, request, options).content === made.content;
+  assert.equal(untouched({ content: "Here.", toolCalls: [], finishReason: "stop" }, read, { deeper: false }), true, "switched off, and no line names the symbols");
   assert.equal(untouched({ content: "", toolCalls: [{ function: { name: DICTIONARY } }], finishReason: "tool_calls" }, read, on), true, "a tool call");
   assert.equal(untouched({ content: "Hello.", toolCalls: [], finishReason: "stop" }, plain, on), true, "no reading in this turn");
   assert.equal(untouched({ content: "Saved.", toolCalls: [], finishReason: "stop" }, { messages: afterDictionary, tools: KEEPER_TOOLS }, on), true, "another agent");
   const declined = [...asked.slice(0, 1), { role: "tool", name: DICTIONARY, content: "The user declined to contact the dictionary." }];
   assert.equal(untouched({ content: "No reading.", toolCalls: [], finishReason: "stop" }, { messages: declined, tools: FRONT }, on), true, "the dictionary was not asked");
+
+  // The dream named the symbols that were looked up: Save first, then the note and the deeper button.
+  const looked = (names) => ({ role: "assistant", content: null, tool_calls: [{ id: "d1", type: "function", function: { name: DICTIONARY, arguments: JSON.stringify({ request: names }) } }] });
+  const answered = { role: "tool", tool_call_id: "d1", name: DICTIONARY, content: envelope("river: a reading") };
+  const named = { messages: [{ role: "user", content: dream }, looked("river, house"), answered], tools: FRONT, onContentDelta: (text) => added.push(text) };
+  const added = [];
+  const both = addReadingButtons({ content: "The model's own reading.", toolCalls: [], finishReason: "stop" }, named, on);
+  assert.equal(both.content, `The model's own reading.\n\n${SAVE_BUTTON}\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`);
+  assert.deepEqual(added, [`\n\n${SAVE_BUTTON}\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`], "the delta is exactly what was added");
+  // Run again over its own output: one link of each kind, still.
+  const twice = addReadingButtons({ ...both }, named, on);
+  assert.equal((twice.content.match(/#save-to-journal/g) || []).length, 1);
+  assert.equal((twice.content.match(/#deeper-reading/g) || []).length, 1);
+  // Switched off: Save only.
+  const off = addReadingButtons({ content: "The model's own reading.", toolCalls: [], finishReason: "stop" }, { ...named, onContentDelta: undefined }, { deeper: false });
+  assert.equal(off.content, `The model's own reading.\n\n${SAVE_BUTTON}`);
+  // A Save link the model copied from the chat is taken out, and the page's own goes last.
+  const copied = addReadingButtons({ content: `Here it is.\n\n${SAVE_BUTTON}\n\nAnd a closing line with [Save](https://other.example/#save-to-journal) in it.`, toolCalls: [], finishReason: "stop" }, { ...named, onContentDelta: undefined }, { deeper: false });
+  assert.equal(copied.content, `Here it is.\n\nAnd a closing line with in it.\n\n${SAVE_BUTTON}`);
+  // A copied Save link under a reply that is no reading is taken out, and nothing is added.
+  const stray = addReadingButtons({ content: `Hello again.\n\n${SAVE_BUTTON}`, toolCalls: [], finishReason: "stop" }, plain, on);
+  assert.equal(stray.content, "Hello again.");
+  // The model already wrote the deeper link: it is not added twice, and Save still is.
+  const linked = addReadingButtons({ content: `A reading. ${DEEPER_BUTTON}`, toolCalls: [], finishReason: "stop" }, { ...named, onContentDelta: undefined }, on);
+  assert.equal(linked.content, `A reading. ${DEEPER_BUTTON}\n\n${SAVE_BUTTON}`);
 
   // Wired into the model client: with a key, the model is not called for the action's result.
   let modelCalls = 0;
@@ -806,6 +887,240 @@ test("a very long or odd message is still read quickly", () => {
   assert.equal(firstStep(`${dream}Save it.`).startsWith("save: I walked by the river"), true);
 });
 
+/** A model client as the runtime has it, with Normal mode put in front. Its own chat gives the scripted replies in turn. */
+function wiredClient(baseUrl, script = []) {
+  const replies = [...script];
+  class FakeClient {
+    constructor() { this.baseUrl = baseUrl; }
+    async chat() { return replies.shift() || { content: "from the model", toolCalls: [], finishReason: "stop" }; }
+  }
+  installNormalMode(FakeClient);
+  return new FakeClient();
+}
+
+/** Run the front agent through the wired client, as the runtime's loop does. */
+async function runWired(client, said, { history = [], dictionary = () => envelope("river: a made-up reading"), handoff = SHOWN } = {}) {
+  const messages = [...history, { role: "user", content: said }];
+  for (let step = 0; step < 6; step += 1) {
+    const reply = await client.chat({ messages, tools: FRONT });
+    if (!(reply.toolCalls || []).length) return reply.content;
+    messages.push({ role: "assistant", content: null, tool_calls: reply.toolCalls });
+    for (const made of reply.toolCalls) {
+      const args = JSON.parse(made.function.arguments);
+      const content = made.function.name === DICTIONARY ? dictionary(args.request) : receipt("ask_amaphupho_for_deeper_reading", handoff);
+      messages.push({ role: "tool", tool_call_id: made.id, name: made.function.name, content });
+    }
+  }
+  throw new Error("the agent never answered");
+}
+
+const lookUp = (names) => ({ content: "", toolCalls: [{ id: `m-${names}`, type: "function", function: { name: DICTIONARY, arguments: JSON.stringify({ request: names }) } }], finishReason: "tool_calls" });
+const modelSays = (content) => ({ content, toolCalls: [], finishReason: "stop" });
+
+test("Normal mode: each reading shown leaves one record, with the visitor's own line as its words", async () => {
+  const normal = wiredClient("browser://mock");
+  takeShown();
+
+  // A plain dream.
+  const dream = "I dreamed of a river beside the house.";
+  const answer = await runWired(normal, dream);
+  let records = takeShown();
+  assert.equal(records.length, 1);
+  assert.deepEqual(Object.keys(records[0]), ["kind", "words", "text", "full"]);
+  assert.equal(records[0].kind, "short");
+  assert.equal(records[0].words, dream);
+  assert.equal(records[0].full, answer);
+  assert.equal(records[0].text, readingOnly(answer));
+  assert.equal(answer.includes(SAVE_BUTTON), true);
+  assert.deepEqual(takeShown(), [], "each record is handed over once");
+
+  // A dream that ends with a question mark keeps its own words, though it is not remembered as the last dream told.
+  rememberWords("");
+  const asking = "I saw a snake in the river, what does it mean?";
+  await runWired(normal, asking);
+  records = takeShown();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].words, asking);
+  assert.equal(lastDream(), "");
+
+  // A dream, then a question about a symbol: the second reading belongs to the question, not to the dream.
+  const history = [{ role: "user", content: dream }, { role: "assistant", content: answer }];
+  await runWired(normal, "What does water mean?", { history });
+  records = takeShown();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].words, "What does water mean?");
+
+  // A question first, and names alone.
+  await runWired(normal, "What do snakes mean?");
+  await runWired(normal, "snakes, water");
+  records = takeShown();
+  assert.deepEqual(records.map((record) => record.words), ["What do snakes mean?", "snakes, water"]);
+
+  // A line that names every symbol the dictionary knows still gets its record.
+  const all = "I saw snakes in the water by the river, with cattle and my ancestors at the house.";
+  await runWired(normal, all);
+  assert.deepEqual(takeShown().map((record) => record.words), [all]);
+
+  // No reading, no record: a greeting, a no on the card, a dictionary that did not answer, a saved note.
+  await runWired(normal, "hello");
+  await runWired(normal, dream, { dictionary: () => "The user declined to contact the dictionary." });
+  await runWired(normal, dream, { dictionary: () => "" });
+  assert.deepEqual(takeShown(), []);
+  // The bare answer that came with no names on record: the words alone, no button, no record.
+  const bare = await normal.chat({ messages: [{ role: "user", content: "hello" }, { role: "tool", name: DICTIONARY, content: envelope("river: a made-up reading") }], tools: FRONT });
+  assert.equal(bare.content, "river: a made-up reading");
+  assert.deepEqual(takeShown(), []);
+  // Another agent's reply is never a record.
+  await normal.chat({ messages: [{ role: "user", content: "List the notes in the journal." }], tools: KEEPER_TOOLS });
+  assert.deepEqual(takeShown(), []);
+
+  // A deeper reading: amaphupho's own words and the credits line.
+  const deep = await runWired(normal, DEEPER_REQUEST, { history });
+  records = takeShown();
+  assert.equal(records.length, 1);
+  assert.deepEqual(Object.keys(records[0]), ["kind", "text", "credits", "full"]);
+  assert.equal(records[0].kind, "deeper");
+  assert.equal(records[0].text, READING);
+  assert.equal(records[0].credits, "Credits left on your amaphupho account: 2.");
+  assert.equal(records[0].full, deep);
+  // Any other outcome of the deeper reading is no record.
+  await runWired(normal, DEEPER_REQUEST, { history, handoff: { ok: false, status: "busy", sentAnything: false } });
+  assert.deepEqual(takeShown(), []);
+
+  // At most eight wait, the newest ones.
+  for (let count = 0; count < 10; count += 1) await runWired(normal, `snakes ${count}`);
+  records = takeShown();
+  assert.equal(records.length, 8);
+  assert.equal(records.at(-1).words, "snakes 9");
+  assert.equal(records[0].words, "snakes 2");
+});
+
+test("with a key: the Save button goes only under a reading whose symbols one of the visitor's lines named", async () => {
+  const key = "https://api.otari.ai/api/v1";
+  const dream = "I dreamed of a river beside the house.";
+  const history = [{ role: "user", content: dream }, { role: "assistant", content: "A short reading." }];
+  takeShown();
+
+  // The line of this turn names the symbols: it is the words.
+  let answer = await runWired(wiredClient(key, [lookUp("river, house"), modelSays("The model's reading of river and house.")]), dream);
+  assert.equal(answer, `The model's reading of river and house.\n\n${SAVE_BUTTON}\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`);
+  let records = takeShown();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].kind, "short");
+  assert.equal(records[0].words, dream);
+  assert.equal(records[0].text, "The model's reading of river and house.");
+  assert.equal(records[0].full, answer);
+
+  // "tell me more" names nothing: the reading belongs to the earlier line that named the symbols.
+  answer = await runWired(wiredClient(key, [lookUp("the river and the house"), modelSays("More about river and house.")]), "tell me more", { history });
+  assert.equal(answer.includes(SAVE_BUTTON), true);
+  assert.deepEqual(takeShown().map((record) => record.words), [dream]);
+
+  // A bare yes to "shall I look up snakes too?": no line names snakes, so there is no Save button and no record.
+  answer = await runWired(wiredClient(key, [lookUp("snakes"), modelSays("About snakes.")]), "yes", { history });
+  assert.equal(answer, `About snakes.\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`);
+  assert.deepEqual(takeShown(), []);
+
+  // The newest line that names them all wins, and a request is never that line.
+  const longer = [{ role: "user", content: "An old dream of snakes in the river." }, { role: "assistant", content: "A." }, { role: "user", content: "Last night: snakes and a river again." }, { role: "assistant", content: "B." }, { role: "user", content: "save this: snakes in a river" }, { role: "assistant", content: "Saved." }];
+  await runWired(wiredClient(key, [lookUp("snakes, river"), modelSays("About both.")]), "go on", { history: longer });
+  assert.deepEqual(takeShown().map((record) => record.words), ["Last night: snakes and a river again."]);
+
+  // The page's own receipts stand in the chat's memory as if the visitor said them. They are never the words.
+  const receipts = [...history, { role: "user", content: "Browser action receipts: a note about the river beside the house was kept." }, { role: "assistant", content: "Kept." }];
+  await runWired(wiredClient(key, [lookUp("river, house"), modelSays("More about both.")]), "tell me more", { history: receipts });
+  assert.deepEqual(takeShown().map((record) => record.words), [dream]);
+
+  // Two look-ups in one turn: the line must name the symbols of both.
+  await runWired(wiredClient(key, [lookUp("river"), lookUp("snakes"), modelSays("About both.")]), "go on", { history: longer });
+  assert.deepEqual(takeShown().map((record) => record.words), ["Last night: snakes and a river again."]);
+  await runWired(wiredClient(key, [lookUp("river"), lookUp("cattle"), modelSays("About both.")]), "go on", { history: longer });
+  assert.deepEqual(takeShown(), []);
+
+  // A Save link the model copied is taken out; the page's own is added only with a record.
+  answer = await runWired(wiredClient(key, [lookUp("snakes"), modelSays(`About snakes.\n\n${SAVE_BUTTON}`)]), "yes", { history });
+  assert.equal(answer.includes("#save-to-journal"), false);
+  assert.deepEqual(takeShown(), []);
+  answer = await runWired(wiredClient(key, [modelSays(`Hello again.\n\n${SAVE_BUTTON}`)]), "hello", { history });
+  assert.equal(answer, "Hello again.");
+  assert.deepEqual(takeShown(), []);
+
+  // A model's reply that only looks like a deeper reading is no deeper record.
+  answer = await runWired(wiredClient(key, [modelSays(`${READING_HEADING}\n\nWords a model wrote.`)]), "thank you", { history });
+  assert.equal(answer, `${READING_HEADING}\n\nWords a model wrote.`);
+  assert.deepEqual(takeShown(), []);
+
+  // The real deeper reading, shown by the page itself, is one.
+  const deep = await runWired(wiredClient(key), DEEPER_REQUEST, { history });
+  records = takeShown();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].kind, "deeper");
+  assert.equal(records[0].text, READING);
+  assert.equal(records[0].full, deep);
+});
+
+test("the page can set and forget the last dream told", () => {
+  rememberWords("A dream put back after the sign-in.");
+  assert.equal(lastDream(), "A dream put back after the sign-in.");
+  rememberWords("");
+  assert.equal(lastDream(), "");
+  rememberWords("Words");
+  for (const odd of [null, undefined, 7, { a: 1 }]) {
+    rememberWords(odd);
+    assert.equal(lastDream(), "");
+  }
+  // A bare "save it" finds a dream that was put back in the chat's memory.
+  const dream = "I walked to the river with my grandmother.";
+  const history = [{ role: "user", content: "hello" }, { role: "assistant", content: "Hello." }, { role: "user", content: dream }, { role: "assistant", content: "A short reading." }];
+  resetJournalForTests();
+  const page = runPage("save it", { history });
+  assert.deepEqual(page.seen.keeper, [`Save this note, using these exact words: ${dream}`]);
+  assert.equal(lastDream(), dream);
+});
+
+test("a title is the note's own first words", () => {
+  assert.equal(titleFor("A river."), "A river");
+  assert.equal(titleFor("  A   river\nby the house!  "), "A river by the house");
+  const long = titleFor("I walked by the river with my grandmother and we saw cattle in the water");
+  assert.equal(long.length <= 43, true);
+  assert.match(long, /^I walked by the river with my.*\.\.\.$/);
+  // Forty characters are a title as they are; one more is cut.
+  const forty = "I walked by the river and saw the cattle";
+  assert.equal(forty.length, 40);
+  assert.equal(titleFor(forty), forty);
+  assert.equal(titleFor(`${forty}s`), "I walked by the river and saw the...");
+  assert.equal(titleFor(""), "");
+  assert.equal(titleFor(null), "");
+});
+
+test("a typed save that is too long is told so plainly, and the save says when a reading is kept", () => {
+  resetJournalForTests();
+  const before = listJournal({}).entries.length;
+  const long = `${"I walked by the river. ".repeat(30)}`.trim();
+  assert.equal(long.length > 500, true);
+  const keeper = runKeeper(`Save this note, using these exact words: ${long}`);
+  assert.deepEqual(keeper.calls, [], "the save action is not called");
+  assert.equal(keeper.answer, "That is longer than a typed save keeps, which is 500 characters. Nothing was saved. If a reading is shown above, press **Save to my journal** under it: the button keeps up to 2,000 characters.");
+  assertPlain(keeper.answer);
+  const page = runPage(`save this: ${long}`);
+  assert.equal(page.answer, keeper.answer);
+  assert.equal(listJournal({}).entries.length, before);
+  // Exactly 500 characters is still saved.
+  const edge = "x".repeat(500);
+  assert.match(runKeeper(`Save this note, using these exact words: ${edge}`).answer, /^Kept in your private journal/);
+
+  // The save's own words: with a reading kept, and without.
+  const dream = "A river beside the house.";
+  const save = (source) => runAgent(KEEPER_TOOLS, `Save this note, using these exact words: ${dream}`, (name, args) => receipt("save_journal_note", saveJournalNote(args, source))).answer;
+  const kept = save({ readings: () => ({ short: "A made-up short reading." }) });
+  assert.equal(kept, "Kept in your private journal for this tab only, until you close it, because this browser has no storage for this page. The reading is kept with it. Symbols noticed: river, house. Nothing was sent anywhere.");
+  assertPlain(kept);
+  resetJournalForTests();
+  const plain = save({});
+  assert.equal(plain.includes("The reading is kept with it."), false);
+  assert.match(plain, /Symbols noticed: river, house\. Nothing was sent anywhere\.$/);
+});
+
 test("this file needs no runtime and holds to the copy rules", () => {
   const source = fs.readFileSync(path.join(here, "../public/agentic/normal-mode.js"), "utf8");
   assert.match(source, /SPDX-License-Identifier: Apache-2\.0/);
@@ -813,4 +1128,15 @@ test("this file needs no runtime and holds to the copy rules", () => {
   assert.doesNotMatch(source, /[\u2013\u2014]/);
   assert.doesNotMatch(source, /Amaphupho|limited mode/);
   assert.doesNotMatch(source, /\bfetch\s*\(|XMLHttpRequest|sendBeacon|window\.open/);
+});
+
+test("the line after a save says where the note is and that nothing was sent", () => {
+  assert.equal(savedLine({ ok: true, where: "this browser only" }), "Saved in your private journal, in this browser only. Nothing was sent anywhere.");
+  assert.equal(savedLine({ ok: true, where: "this browser only" }, " The reading is kept with it."), "Saved in your private journal, in this browser only. The reading is kept with it. Nothing was sent anywhere.");
+  assert.match(savedLine({ ok: true, where: "this tab only" }), /^Kept in your private journal for this tab only, until you close it, because .* Nothing was sent anywhere\.$/);
+  // A refusal is said as it is, and nothing is claimed.
+  assert.equal(savedLine({ ok: false, reason: "The journal is full." }, " The reading is kept with it."), "The journal is full. Nothing was saved.");
+  for (const odd of [null, undefined, {}, { ok: false }, { ok: false, reason: 5 }]) {
+    assert.equal(savedLine(odd), "The note could not be saved. Nothing was saved.");
+  }
 });

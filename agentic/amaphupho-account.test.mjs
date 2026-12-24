@@ -21,6 +21,7 @@ import {
   takeApprovedDream,
   takeReturn,
 } from "../public/agentic/amaphupho-account.js";
+import { keptPath } from "../public/agentic/chat-keep.js";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const source = fs.readFileSync(path.join(here, "../public/agentic/amaphupho-account.js"), "utf8");
@@ -330,4 +331,13 @@ test("the file follows the copy rules and keeps to the tab", () => {
   assert.doesNotMatch(source, /from ['"]/, "it stands alone");
   assert.match(source, /sessionStorage/);
   assert.equal((source.match(/credentials: "omit"/g) || []).length, 2);
+});
+
+test("the chat is kept for the very page the sign-in comes back to", async () => {
+  const page = tab();
+  for (const from of ["/", "/agentic/", "/agentic", "/agentic/index.html", "/index.html", "/thanks.html", "//evil.example", "", undefined]) {
+    await signInAddress(DREAM, from, page.over);
+    const back = JSON.parse(page.store.get("amaphupho.account.pending.v1")).returnTo;
+    assert.equal(keptPath(from), back, String(from));
+  }
 });

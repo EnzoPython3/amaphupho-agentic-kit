@@ -13,7 +13,7 @@
 // The runtime files are not changed. installNormalMode wraps one method of its model client.
 
 import { MAX_DREAM, deeperReadingOpen } from "./amaphupho-account.js";
-import { SYMBOL_IDS, SYMBOL_WORDS, extractSymbols } from "./site-actions.js";
+import { LONGEST_NOTE, SYMBOL_IDS, SYMBOL_WORDS, extractSymbols } from "./site-actions.js";
 import { checkSymbolNames } from "./symbol-names-gate/symbol-names-gate.js";
 
 export const KEEPER = "journal_keeper";
@@ -39,6 +39,12 @@ const ASK_SAVE = "Save this note, using these exact words: ";
 // no new tab opens and nothing is sent by the press.
 export const DEEPER_NOTE = "For a deeper reading, sign in with your amaphupho account. You come straight back here, and this page asks before your dream is sent.";
 export const DEEPER_BUTTON = "[Get a deeper reading](https://agentic.amaphupho.co.za/#deeper-reading)";
+// Under a reading there is also a button that keeps the visitor's words and the reading in the
+// private journal on this page. It is a link the page turns into a real button. Nothing is
+// sent by the press.
+export const SAVE_BUTTON = "[Save to my journal](https://agentic.amaphupho.co.za/#save-to-journal)";
+/** How every short reading closes. */
+export const FOR_REFLECTION = "These short notes are for reflection, not prediction.";
 /** The words the page types into the chat after the visitor presses "Send my dream". */
 export const DEEPER_REQUEST = "Please get me a deeper reading of my dream from amaphupho.";
 export const READING_HEADING = "**Deeper reading from amaphupho**";
@@ -435,6 +441,16 @@ function rememberDream(turn) {
   told = lastTold([...turn.earlier, turn.said]) || told;
 }
 
+/**
+ * Set the last dream told, or forget it. The page uses this when the chat is started again
+ * and when a chat is put back after the sign-in.
+ *
+ * :param words: The dream, or "" to forget it.
+ */
+export function rememberWords(words) {
+  told = typeof words === "string" ? words : "";
+}
+
 /** The dream a typed request is about: the request's own words when they hold one, or the last dream told. */
 function dreamFor(turn) {
   const said = turn.said;
@@ -472,14 +488,80 @@ function dictionaryAnswer(turn, result, open) {
   // No names on record (an answer that came without a request): give the words alone.
   if (!names.length) return text;
   const stayed = onlyNames(turn.said) ? "" : " The rest of what you wrote stayed in this browser.";
-  const next = onlyNames(turn.said) ? "" : " Say **save it** to keep your words in your private journal here.";
   return [
     `Here is what the dream symbol dictionary says about ${joinWords(names.map((name) => `**${name}**`))}.`,
     text,
     `Only the ${names.length === 1 ? "name" : "names"} ${listed} ${names.length === 1 ? "was" : "were"} given to the dictionary, after you agreed.${stayed}`,
-    `These are short notes to reflect on, not predictions.${next}`,
+    FOR_REFLECTION,
+    SAVE_BUTTON,
     ...(open ? [DEEPER_NOTE, DEEPER_BUTTON] : []),
   ].join("\n\n");
+}
+
+/**
+ * The symbol names a short reading is about: the names that went to the dictionary in this
+ * turn. Without a key the page made that request from the typed line, so the line's own names
+ * stand in when no request is on record. With a key the AI model chose what to look up, so
+ * only the request counts.
+ */
+function namesAsked(turn, typedToo) {
+  const sent = [];
+  for (const made of turn.calls) {
+    if (made?.function?.name !== DICTIONARY) continue;
+    for (const name of namesIn(str(parse(made.function.arguments || "")?.request))) {
+      if (!sent.includes(name)) sent.push(name);
+    }
+  }
+  return sent.length || !typedToo ? sent : namesIn(turn.said);
+}
+
+/**
+ * The visitor's own line a short reading belongs to: the line that named its symbols. That is
+ * this turn's line when it names them all, or else the newest earlier line that does. A
+ * request ("save it", "show my journal") is never that line. No such line: "", and then the
+ * reading gets no Save button, because the page cannot tell whose words to keep with it.
+ */
+function wordsFor(turn, names) {
+  if (!names.length) return "";
+  const namesAll = (line) => {
+    const found = extractSymbols(line);
+    return names.every((name) => found.includes(name));
+  };
+  for (const line of [turn.said, ...[...turn.earlier].reverse()]) {
+    if (!line || RECEIPTS.test(line) || isRequest(line)) continue;
+    if (namesAll(line)) return line;
+  }
+  return "";
+}
+
+/**
+ * A short reading as it is kept in the journal: the reply without this page's buttons and
+ * without the line that offers a deeper reading.
+ *
+ * :param reply: A reply as it was shown, in markdown.
+ * :return: The reading alone.
+ */
+export function readingOnly(reply) {
+  return String(reply ?? "").split("\n\n").filter((part) => ![SAVE_BUTTON, DEEPER_NOTE, DEEPER_BUTTON].includes(part.trim())).join("\n\n").trim();
+}
+
+const CREDITS_LINE = /\n\nCredits left on your amaphupho account: \d+\.$/;
+
+/**
+ * Take a shown deeper reading apart again: the reverse of what handoffAnswer puts together.
+ *
+ * :param reply: A reply as it was shown, in markdown.
+ * :return: { reading, credits } with amaphupho's own words and the credits line ("" when
+ *     there was none), or null when the reply is not a deeper reading.
+ */
+export function splitShownReading(reply) {
+  const full = String(reply ?? "");
+  if (!full.startsWith(`${READING_HEADING}\n\n`)) return null;
+  const body = full.slice(READING_HEADING.length + 2);
+  const closing = CREDITS_LINE.exec(body);
+  const reading = closing ? body.slice(0, closing.index) : body;
+  if (!reading.trim()) return null;
+  return { reading, credits: closing ? closing[0].trim() : "" };
 }
 
 function keeperRelay(result) {
@@ -596,18 +678,40 @@ function patternsAnswer(data) {
   return ["Symbols in your journal, most often first:", lines.join("\n"), note].filter(Boolean).join("\n\n");
 }
 
-function saveAnswer(data) {
+/**
+ * What a visitor reads after a save: where the note is, and that nothing was sent. Used for a
+ * typed save and for the Save button under a reading.
+ *
+ * :param data: The journal's receipt.
+ * :param more: Words to put in the middle, such as " Symbols noticed: water." Left out when
+ *     nothing was saved.
+ * :return: One line of plain words.
+ */
+export function savedLine(data, more = "") {
   if (!data?.ok) return `${str(data?.reason) || "The note could not be saved."} Nothing was saved.`;
-  const names = strings(data.entry?.symbols);
-  const symbols = names.length ? ` Symbols noticed: ${names.join(", ")}.` : "";
   const where = data.where === "this browser only"
     ? "Saved in your private journal, in this browser only."
     : "Kept in your private journal for this tab only, until you close it, because this browser has no storage for this page.";
-  return `${where}${symbols} Nothing was sent anywhere.`;
+  return `${where}${more} Nothing was sent anywhere.`;
 }
 
-/** A short title from the note's own first words. */
-function titleFor(words) {
+function saveAnswer(data) {
+  const names = strings(data?.entry?.symbols);
+  const symbols = names.length ? ` Symbols noticed: ${names.join(", ")}.` : "";
+  const reading = data?.withReadings === true ? " The reading is kept with it." : "";
+  return savedLine(data, `${reading}${symbols}`);
+}
+
+/** What a typed save that is too long is told. The button under a reading keeps a whole dream. */
+const TOO_LONG_TO_TYPE = `That is longer than a typed save keeps, which is ${LONGEST_NOTE} characters. Nothing was saved. If a reading is shown above, press **Save to my journal** under it: the button keeps up to ${MAX_DREAM.toLocaleString("en-GB")} characters.`;
+
+/**
+ * A short title from the note's own first words.
+ *
+ * :param words: The words of the note.
+ * :return: The words when they are short, or their first 40 characters cut at a word.
+ */
+export function titleFor(words) {
   const flat = String(words || "").replace(/\s+/g, " ").trim();
   if (flat.length <= 40) return flat.replace(/[.!?]+$/, "");
   // Cut by whole characters, so an emoji is never cut in half.
@@ -628,6 +732,8 @@ function planKeeper(turn) {
   if (asked.startsWith(ASK_SAVE)) {
     const words = asked.slice(ASK_SAVE.length).trim();
     if (!words) return say("There were no words to save. Nothing was saved.");
+    // The save action takes a short note only. Say so here, in place of an error from the action.
+    if (words.length > LONGEST_NOTE) return say(TOO_LONG_TO_TYPE);
     return call(SAVE, { dreamText: words, title: titleFor(words) });
   }
   if (asked === ASK_PATTERNS || wantsPatterns(asked)) return call(PATTERNS, {});
@@ -743,27 +849,94 @@ export function keyModeReply(request, options = {}) {
   }
 }
 
+// A link to the Save button, however a model wrote it.
+const SAVE_LINK = / ?\[[^\]\n]*\]\([^\s)]*#save-to-journal\)/g;
+
+/** A model copies old links from the chat. A Save link is only ever the page's own, so one a model wrote goes. */
+function withoutSaveLinks(text) {
+  if (!text.includes("#save-to-journal")) return text;
+  return text.replace(SAVE_LINK, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 /**
- * With a key: add the deeper-reading button under a symbol reading the AI model has just
- * written. The page adds it, so it is there whatever the model wrote.
+ * With a key: put this page's buttons under a symbol reading the AI model has just written.
+ * The page adds them, so they are there whatever the model wrote. The Save button is added
+ * only when the page can tell which of the visitor's lines named the symbols that were looked
+ * up; the deeper-reading button only when that is switched on.
  *
  * :param reply: The model's reply in the runtime's shape. Changed in place.
  * :param request: The request the reply answers.
  * :param options: { deeper } as for planReply.
  * :return: The same reply.
  */
-export function addDeeperButton(reply, request, options = {}) {
+export function addReadingButtons(reply, request, options = {}) {
   const open = options.deeper ?? deeperReadingOpen();
-  if (!open || !reply || roleOf(request?.tools) !== "front") return reply;
+  if (!reply || roleOf(request?.tools) !== "front") return reply;
   if ((reply.toolCalls || []).length || typeof reply.content !== "string" || !reply.content.trim()) return reply;
-  if (reply.content.includes("#deeper-reading")) return reply;
+  const written = withoutSaveLinks(reply.content);
   const turn = thisTurn(request.messages);
   const read = turn.results.some((result) => result.name === DICTIONARY && !unanswered(result.content) && fitToShow(answerText(result.content)));
-  if (!read) return reply;
-  const extra = `\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`;
-  reply.content += extra;
-  request.onContentDelta?.(extra);
+  let extra = "";
+  if (read) {
+    if (wordsFor(turn, namesAsked(turn, false))) extra += `\n\n${SAVE_BUTTON}`;
+    if (open && !written.includes("#deeper-reading")) extra += `\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`;
+  }
+  if (written !== reply.content || extra) reply.content = written + extra;
+  if (extra) request.onContentDelta?.(extra);
   return reply;
+}
+
+// What this file has shown with its own buttons, for the page. The page ties each record to
+// the reply it belongs to, so a Save button keeps the right words with the right reading.
+const shown = [];
+const MOST_SHOWN = 8;
+
+/**
+ * The record of a front reply, when it is a reading with this page's Save button under it.
+ *
+ * :param reply: The reply, in the runtime's shape.
+ * :param request: The request it answers.
+ * :param own: true when this file wrote the reply itself; false when an AI model wrote it and
+ *     this file added the buttons.
+ * :return: { kind: "short", words, text, full }, { kind: "deeper", text, credits, full }, or null.
+ */
+function recordOf(reply, request, own) {
+  if (!reply || (reply.toolCalls || []).length || typeof reply.content !== "string") return null;
+  if (roleOf(request?.tools) !== "front") return null;
+  const full = reply.content;
+  const turn = thisTurn(request.messages);
+  const answered = last(turn.results)?.name;
+  if (own && answered === HANDOFF) {
+    // Only a reading this file showed word for word. A model's reply that looks like one is not kept.
+    const parts = splitShownReading(full);
+    return parts ? { kind: "deeper", text: parts.reading, credits: parts.credits, full } : null;
+  }
+  if (!full.split("\n\n").includes(SAVE_BUTTON)) return null;
+  if (own && answered !== DICTIONARY) return null;
+  const words = wordsFor(turn, namesAsked(turn, own));
+  return words ? { kind: "short", words, text: readingOnly(full), full } : null;
+}
+
+function keepRecord(reply, request, own) {
+  try {
+    const record = recordOf(reply, request, own);
+    if (record) {
+      shown.push(record);
+      if (shown.length > MOST_SHOWN) shown.splice(0, shown.length - MOST_SHOWN);
+    }
+  } catch {
+    // A record is a help for the Save button only. Without one the reply is still shown.
+  }
+  return reply;
+}
+
+/**
+ * Hand over the records of the readings shown since the last call, oldest first. Each is taken once.
+ *
+ * :return: A list of { kind: "short", words, text, full } and { kind: "deeper", text, credits, full }.
+ */
+export function takeShown() {
+  return shown.splice(0, shown.length);
 }
 
 const READING_KEPT = "(amaphupho's reading was shown to the visitor on the page. It is not repeated here.)";
@@ -820,11 +993,11 @@ export function installNormalMode(LlmClient) {
         if (own.content) request.onContentDelta?.(own.content);
         // Not a model call, so it is not logged as one: the AI model's badge stays as it is.
         this.trace?.note?.("page_reply", { parent: request.parentSpan, origin: request.origin, why: "A deeper reading step, answered by this page. No AI model was called." });
-        return own;
+        return keepRecord(own, request, true);
       }
-      // The dictionary request is tidied, and the button goes under a symbol reading.
+      // The dictionary request is tidied, and the buttons go under a symbol reading.
       const reply = tidyDictionaryCall(await original.call(this, withoutReadings(request)));
-      return addDeeperButton(reply, request);
+      return keepRecord(addReadingButtons(reply, request), request, false);
     }
     request.signal?.throwIfAborted?.();
     const reply = planReply(request);
@@ -855,7 +1028,7 @@ export function installNormalMode(LlmClient) {
       respModel: reply.model,
       routeKind: "browser-mock",
     });
-    return reply;
+    return keepRecord(reply, request, true);
   }
   chat.normalMode = true;
   LlmClient.prototype.chat = chat;

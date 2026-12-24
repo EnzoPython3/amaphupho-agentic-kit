@@ -3,7 +3,10 @@
 // The runtime folder is copied by scripts/fetch-runtime.mjs and is not edited here.
 
 import { MAX_DREAM, approveDream, currentPass, deeperReadingOpen, forgetPass, hasApprovedDream, signInAddress, takeApprovedDream, takeReturn } from "./amaphupho-account.js";
-import { DEEPER_REQUEST, installNormalMode, lastDream, mayAskDictionary } from "./normal-mode.js";
+import { dropKeptChat, historyFrom, keepChat, takeKeptChat, visibleReply } from "./chat-keep.js";
+import { DEEPER_REQUEST, READING_HEADING, SAVE_BUTTON, installNormalMode, lastDream, mayAskDictionary, readingOnly, rememberWords, savedLine, splitShownReading, takeShown, titleFor } from "./normal-mode.js";
+import { drawReading, sameLetters } from "./reading-view.js";
+import { hasSavedReading, sameWords, saveReadingNote, setReadingsSource, wordsSentFor } from "./site-actions.js";
 
 const DEEPER_READING_ACTION = "ask_amaphupho_for_deeper_reading";
 
@@ -94,7 +97,7 @@ export function deeperReadingBox(dream, pass) {
         line("p", "A deeper reading is written by amaphupho, with your own amaphupho account and 1 of your credits.", "confirm-asked"),
         line("p", "You sign up or sign in on amaphupho.co.za and come straight back to this page."),
         line("p", "Your dream is not sent yet. It waits in this tab, and this page asks again before it is sent."),
-        line("p", "The chat starts fresh when you come back. Notes in your journal stay as they are."),
+        line("p", "Your recent chat is kept in this tab, so it can be put back when you come back. Notes in your journal stay as they are."),
         row,
       );
     }
@@ -143,17 +146,27 @@ async function askForDeeperReading(dream) {
   if (asking) return false;
   asking = true;
   try {
+    const opened = String(dream || "").trim();
+    if (opened) desk.lastAsked = opened;
     const answer = await deeperReadingBox(dream, currentPass());
     if (answer.choice === "send") {
+      // The visitor may have changed the words in the box. The journal keeps the words it opened with.
+      desk.sendings.unshift({ sent: answer.dream, words: opened || answer.dream });
+      desk.sendings.splice(MOST_SENDINGS);
       // The sign-in may have ended while the box was open: the action then says so, and nothing is sent.
       approveDream(answer.dream);
       return hasApprovedDream();
     }
-    if (answer.choice === "signout") forgetPass();
+    if (answer.choice === "signout") {
+      forgetPass();
+      dropKept();
+    }
     if (answer.choice === "signin") {
       const address = await signInAddress(answer.dream, window.location.pathname);
-      if (address) window.location.assign(address);
-      else await noticeBox("The sign-in could not start", "This browser does not let this page keep anything for the tab, so the sign-in cannot start here. Nothing was sent.");
+      if (address) {
+        keepThisChat();
+        window.location.assign(address);
+      } else await noticeBox("The sign-in could not start", "This browser does not let this page keep anything for the tab, so the sign-in cannot start here. Nothing was sent.");
     }
     return false;
   } finally {
@@ -209,17 +222,327 @@ async function startDeeperReading(dream) {
   }
 }
 
+// What this page knows about the readings in the chat: which words each one belongs to. It is
+// kept in memory only and forgotten on New chat. When the page cannot tell which words a reading
+// belongs to, the reading gets no Save button: never a note with the wrong reading in it.
+const desk = {
+  // Readings that were written and have not shown in the chat yet, oldest first.
+  waiting: [],
+  // Every reply on screen, in the order they came: bubble -> { text, record, button, status }.
+  replies: new Map(),
+  // What was sent for a deeper reading, newest first: { sent, words }.
+  sendings: [],
+  // The words the box for a deeper reading last opened with.
+  lastAsked: "",
+};
+const MOST_SENDINGS = 8;
+const SAVE_LINKS = 'a[href$="#save-to-journal"]';
+
+// The chat's own markdown drawer, so a reading looks the same wherever this page draws it.
+let drawMarkdown = null;
+let drawings = 0;
+
+async function loadDrawer() {
+  try {
+    const { renderMarkdown } = await import("./runtime/cruse-render.js");
+    if (typeof renderMarkdown === "function") drawMarkdown = renderMarkdown;
+  } catch (error) {
+    // Without it a reading stays as the chat drew it, and a chat is not put back.
+    console.error("The reading drawer could not load", error);
+  }
+}
+
+/** A step the chat can do without. When it fails, the chat goes on as it was. */
+function tryStep(name, step) {
+  try {
+    step();
+  } catch (error) {
+    console.error(`${name} did not work`, error);
+  }
+}
+
+/** The newest reading of one kind on screen for these words, or null. */
+function readingFor(kind, words) {
+  const held = [...desk.replies.values()].map((reply) => reply.record);
+  return held.filter((record) => record?.kind === kind && sameWords(record.words, words)).pop() || null;
+}
+
+/** The dream a deeper reading belongs to: the words the box opened with. "" when it is not known. */
+function wordsBehind(reading) {
+  const sent = wordsSentFor(reading);
+  return desk.sendings.find((one) => sameWords(one.sent, sent))?.words || sent;
+}
+
+/** Say on a Save button whether its reading is in the journal. */
+function showSaved(reply) {
+  if (!reply.button) return;
+  const { words, kind, text } = reply.record;
+  const kept = hasSavedReading(words, kind, text);
+  setText(reply.button, kept ? "Saved in your journal" : "Save to my journal");
+  reply.button.classList.toggle("is-saved", kept);
+}
+
+/** Take a link out of a reply, with its paragraph when nothing else is in it. */
+function takeOut(link) {
+  const row = link.parentElement;
+  link.remove();
+  if (row?.tagName === "P" && !row.textContent.trim()) row.remove();
+}
+
 /**
- * The button under a reading is a link the chat draws. Its press is caught here: no new tab
- * opens, and the page's own box is shown.
+ * Put a real Save button under a reading: in a short one where the chat drew the page's Save
+ * link, under a deeper one at the end. A reply whose words are not known gets none, and a Save
+ * link in it is taken out. The words of a deeper reading are left as they are.
  */
-function bindDeeperButton(root) {
+function putSaveButton(bubble, reply) {
+  const { words, kind } = reply.record || {};
+  const links = kind === "deeper" ? [] : [...bubble.querySelectorAll(SAVE_LINKS)];
+  const spot = words ? links.pop() : null;
+  links.forEach(takeOut);
+  if (!words) return;
+  const button = line("button", "Save to my journal", "reading-save");
+  button.type = "button";
+  const status = line("span", "", "reading-status");
+  status.setAttribute("role", "status");
+  if (spot) {
+    spot.closest("p")?.classList.add("reading-actions");
+    spot.replaceWith(button, status);
+  } else {
+    const row = line("p", "", "reading-actions");
+    row.append(button, status);
+    bubble.append(row);
+  }
+  Object.assign(reply, { button, status });
+  showSaved(reply);
+}
+
+/**
+ * Draw a deeper reading again with its sources as a list and its marks and addresses as links.
+ * It is built away from the page and put in at once, so a failure leaves the chat's own drawing.
+ */
+function layOutDeeper(bubble, record) {
+  if (!drawMarkdown) return;
+  const part = (text) => {
+    const box = document.createElement("div");
+    drawMarkdown(box, text);
+    return [...box.childNodes];
+  };
+  drawings += 1;
+  bubble.replaceChildren(
+    ...part(READING_HEADING),
+    ...drawReading(record.text, { render: drawMarkdown, prefix: `chat-reading-${drawings}-source-` }),
+    ...part(record.credits),
+  );
+}
+
+/** Give a reply on screen its record, its layout and its Save button. */
+function settle(bubble, record) {
+  const reply = { text: bubble.textContent, record, button: null, status: null };
+  desk.replies.set(bubble, reply);
+  bubble.dataset.reading = record?.kind || "none";
+  if (record?.kind === "deeper") tryStep("Laying out the sources", () => layOutDeeper(bubble, record));
+  tryStep("The Save button", () => putSaveButton(bubble, reply));
+}
+
+/** True when the chat drew this text from this reply. */
+function sameReply(reply, shown) {
+  return sameLetters(visibleReply(reply), shown);
+}
+
+/** The newest waiting record of the reply just drawn. It and every older one stop waiting. */
+function takeRecord(shown) {
+  let at = desk.waiting.length - 1;
+  while (at >= 0 && !sameReply(desk.waiting[at].full, shown)) at -= 1;
+  if (at < 0) return null;
+  const record = desk.waiting.splice(0, at + 1).pop();
+  return record.kind === "deeper" ? { ...record, words: wordsBehind(record.text) } : record;
+}
+
+/**
+ * Look at what is new in the chat. A new line from the visitor means that a reading still
+ * waiting never showed, so it is forgotten. A new reply is tied to its record. Each line and
+ * each reply is looked at once: it is marked first, so a failure is not repeated.
+ */
+function watchReadings(root) {
+  const box = root.querySelector("#ns-msgs");
+  if (!box) return;
+  for (const said of box.querySelectorAll(".ns-msg.user:not([data-seen])")) {
+    said.dataset.seen = "true";
+    desk.waiting = [];
+    // A new dream: an older one must not come back in the box.
+    if (said.textContent.trim() !== DEEPER_REQUEST) desk.lastAsked = "";
+  }
+  desk.waiting.push(...takeShown());
+  for (const bubble of box.querySelectorAll(".ns-msg.bot.ns-rich:not([data-reading])")) {
+    bubble.dataset.reading = "none";
+    // The cards that ask first and the private notes are no replies.
+    if (bubble.matches(".ns-consent, .ns-linker, .ns-private-note, .ns-turn-status")) continue;
+    tryStep("Looking at a reply", () => settle(bubble, takeRecord(bubble.textContent)));
+  }
+}
+
+/** Keep a reading in the journal with its dream, and the dream's other reading when it is on screen. */
+function keepReading(button) {
+  const reply = desk.replies.get(button.closest(".ns-msg"));
+  const record = reply?.record;
+  if (!record) return;
+  const other = record.kind === "short" ? "deeper" : "short";
+  let data = null;
+  tryStep("Saving the note", () => {
+    data = saveReadingNote({
+      words: record.words,
+      title: titleFor(record.words),
+      [record.kind]: record.text,
+      [other]: readingFor(other, record.words)?.text,
+    });
+  });
+  const most = MAX_DREAM.toLocaleString("en-GB");
+  const cut = data?.cut ? ` Your dream was longer than ${most} characters, so the note keeps the first ${most}.` : "";
+  setText(reply.status, `${savedLine(data)}${cut}`);
+  showSaved(reply);
+}
+
+/**
+ * The words the box for a deeper reading opens with. Under a short reading they are that
+ * reading's own words. Anywhere else they are those of the last try, or the last dream told.
+ *
+ * :param record: The record of the reply the button is in, or nothing.
+ * :param lastAsked: The words the box last opened with, or "" after a newer line from the visitor.
+ * :param lastTold: The last dream told in the chat.
+ * :return: The words, or "" when there are none.
+ */
+export function wordsForBox(record, lastAsked, lastTold) {
+  return (record?.kind === "short" && record.words) || lastAsked || lastTold || "";
+}
+
+/**
+ * The buttons under a reading. Get a deeper reading is a link the chat draws: its press is caught
+ * here, so no new tab opens and the page's own box is shown.
+ */
+function bindReadingButtons(root) {
   root.addEventListener("click", (event) => {
-    const link = event.target instanceof Element ? event.target.closest('a[href$="#deeper-reading"]') : null;
+    if (!(event.target instanceof Element)) return;
+    const save = event.target.closest(".reading-save");
+    if (save) {
+      keepReading(save);
+      return;
+    }
+    if (event.target.closest(SAVE_LINKS)) {
+      // A Save link that did not become a button: its press opens no new tab.
+      event.preventDefault();
+      return;
+    }
+    const link = event.target.closest('a[href$="#deeper-reading"]');
     if (!link || !root.contains(link)) return;
     event.preventDefault();
-    startDeeperReading(lastDream());
+    startDeeperReading(wordsForBox(desk.replies.get(link.closest(".ns-msg"))?.record, desk.lastAsked, lastDream()));
   });
+}
+
+/** Forget the dream and the readings: a new chat, or a chat that could not be put back. */
+function forgetReadings() {
+  takeShown();
+  rememberWords("");
+  desk.waiting = [];
+  desk.replies.clear();
+  desk.sendings = [];
+  desk.lastAsked = "";
+}
+
+/** Drop a chat that was kept for the sign-in. */
+function dropKept() {
+  tryStep("Dropping the kept chat", () => dropKeptChat(window.sessionStorage));
+}
+
+/** Keep the recent chat in this tab, just before the page leaves for the sign-in. */
+function keepThisChat() {
+  tryStep("Keeping the chat", () => {
+    const bubbles = [...desk.replies.values()].map(({ text, record }) => (record?.words ? { text, kind: record.kind, words: record.words.slice(0, MAX_DREAM) } : { text }));
+    keepChat(window.sessionStorage, {
+      history: window.__nsweb?.engine?.history,
+      told: lastDream(),
+      pathname: window.location.pathname,
+      bubbles,
+      same: sameReply,
+      now: Date.now(),
+    });
+  });
+}
+
+/**
+ * The record of a reply that was kept across the sign-in, made again from its own text.
+ *
+ * :param turn: { text, kind, words } as it was kept.
+ * :return: The record, or null when the text is not that kind of reading.
+ */
+export function recordOfKept(turn) {
+  const { text, kind, words } = turn || {};
+  if (typeof text !== "string" || typeof words !== "string" || !words) return null;
+  if (kind === "deeper") {
+    const parts = splitShownReading(text);
+    return parts ? { kind, words, text: parts.reading, credits: parts.credits, full: text } : null;
+  }
+  if (kind !== "short" || !text.split("\n\n").includes(SAVE_BUTTON)) return null;
+  return { kind, words, text: readingOnly(text), full: text };
+}
+
+/**
+ * Back from the sign-in: put the recent chat back, once, with its buttons. Only the visitor's
+ * lines and the replies come back. When anything fails, the chat starts fresh, as on a first visit.
+ */
+function putChatBack(root) {
+  const engine = window.__nsweb?.engine;
+  const box = root.querySelector("#ns-msgs");
+  if (!engine || !box) return;
+  const kept = takeKeptChat(window.sessionStorage, {
+    pathname: window.location.pathname,
+    now: Date.now(),
+    fresh: Array.isArray(engine.history) && engine.history.length === 0,
+    canDraw: Boolean(drawMarkdown),
+    fits: (turn) => Boolean(recordOfKept(turn)),
+  });
+  if (!kept) return;
+  const made = [];
+  try {
+    for (const turn of kept.turns) {
+      if (turn.role === "user") {
+        const said = line("div", turn.text, "ns-msg user");
+        said.dataset.seen = "true";
+        made.push(said);
+        continue;
+      }
+      const shown = visibleReply(turn.text);
+      if (!shown) continue;
+      const bubble = line("div", "", "ns-msg bot");
+      drawMarkdown(bubble, shown);
+      settle(bubble, recordOfKept(turn));
+      made.push(bubble);
+    }
+    engine.history = historyFrom(kept.turns);
+    rememberWords(kept.told);
+    box.append(...made);
+    box.scrollTop = box.scrollHeight;
+  } catch (error) {
+    for (const bubble of made) bubble.remove();
+    engine.history = [];
+    forgetReadings();
+    throw error;
+  }
+}
+
+/** The steps the readings need. The chat works without them, so each one may fail alone. */
+function startReadings(root) {
+  // The chat's own handler for New chat runs first and clears the chat.
+  tryStep("New chat", () => root.querySelector("#ns-newchat").addEventListener("click", forgetReadings));
+  tryStep("Saving a typed note with its reading", () => {
+    setReadingsSource((words) => ({ short: readingFor("short", words)?.text, deeper: readingFor("deeper", words)?.text }));
+  });
+  window.addEventListener("amaphupho:journal", () => desk.replies.forEach(showSaved));
+  // The browser brought the whole page back with Back: the chat is still here.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) dropKept();
+  });
+  tryStep("Putting the chat back", () => putChatBack(root));
 }
 
 /** Back from the sign-in: show the dream again, so one press sends it. */
@@ -401,6 +724,18 @@ export function pillFor(modeKind, badgeState) {
   return { pill: "Your key is saved", note: "It is checked when you send your first message.", problem: false };
 }
 
+/**
+ * The line above the chat that says what leaves the browser.
+ *
+ * :param modeKind: "normal", "key", "nokey" or "site".
+ * :param deeper: true when a deeper reading is switched on.
+ * :return: The line. In Normal mode with a deeper reading switched on it names that one case too.
+ */
+export function modeLine(modeKind, deeper) {
+  const words = MODES[modeKind].line;
+  return modeKind === "normal" && deeper ? `${words} A deeper reading is the one time a dream leaves this page.` : words;
+}
+
 function setText(el, text) {
   if (el && el.textContent !== text) el.textContent = text;
 }
@@ -435,7 +770,7 @@ function showMode(root, badgeState) {
     pill.classList.toggle("key-on", mode.kind === "key");
     pill.classList.toggle("problem", mode.kind === "nokey" || Boolean(keyed?.problem));
   }
-  setText(document.querySelector("#mode-line"), words.line);
+  setText(document.querySelector("#mode-line"), modeLine(mode.kind, deeperReadingOpen()));
   const row = document.querySelector("#assistant-status");
   if (row && row.dataset.mode !== mode.kind) row.dataset.mode = mode.kind;
   const keyState = keyed
@@ -713,6 +1048,7 @@ function polishAssistantChrome() {
   if (input && !input.getAttribute("placeholder")?.includes("snakes")) {
     input.setAttribute("placeholder", "Type a dream, or a few symbols such as snakes, water");
   }
+  tryStep("Watching the readings", () => watchReadings(root));
 }
 
 /** The help button opens the settings and puts the cursor in the key box. It saves nothing. */
@@ -769,6 +1105,7 @@ export async function start() {
     // Normal mode goes in before the assistant starts, so the first reply is already clean.
     const { LlmClient } = await import("./runtime/llm.js");
     installNormalMode(LlmClient);
+    await loadDrawer();
     const { boot } = await import("./runtime/index.js");
     await boot("#agent-app", {
       originUrl: siteBase,
@@ -784,7 +1121,8 @@ export async function start() {
       observer.observe(root, { childList: true, subtree: true, characterData: true });
     }
     bindSettingsButton();
-    if (root) bindDeeperButton(root);
+    if (root) bindReadingButtons(root);
+    if (root) startReadings(root);
     resumeDeeperReading();
     // The runtime changes its model box without changing the page (a saved setup, a pasted key),
     // so the drop-down is brought in line after any click, pick or typing in the settings.
