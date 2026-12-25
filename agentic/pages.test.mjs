@@ -97,7 +97,33 @@ test("the journal is an open section under the assistant, with every part it had
   for (const id of ["assistant-status", "mode-pill", "mode-line"]) assert.equal(home.includes(`id="${id}"`), true, id);
 });
 
-test("the hero has one button, and a deeper reading is not offered while it is switched off", () => {
+test("the notes stand in a box of their own that scrolls inside, with the symbols in a card beside it", () => {
+  for (const html of [home, assistantPage]) {
+    const journal = block(html, "journal", "section");
+    // The box can take the focus, so the keyboard can scroll it, and it is named by its title.
+    const box = /<div class="journal-card notes-card" role="region" aria-labelledby="notes-heading" tabindex="0">([\s\S]*?)<\/div>/.exec(journal)?.[1] || "";
+    assert.match(box, /<h3 id="notes-heading">Your notes<\/h3>\s*<ul class="note-list" id="note-list"><\/ul>/);
+    assert.doesNotMatch(box, /pattern-list/);
+    assert.match(journal, /<div class="journal-card">\s*<h3>Symbols that come back<\/h3>\s*<ul class="patterns" id="pattern-list"><\/ul>/);
+  }
+  const css = read("public/site.css");
+  const rule = /\n\.notes-card \{([^}]*)\}/.exec(css)?.[1] || "";
+  assert.match(rule, /position: sticky;\s*top: 1rem;/);
+  assert.match(rule, /max-height: max\(18rem, 70vh\);\s*max-height: max\(18rem, 70svh\);/);
+  assert.match(rule, /overflow-y: auto;/);
+  assert.match(css, /\.notes-card:focus-visible \{ outline: 3px solid var\(--clay\)/);
+  assert.match(css, /\.notes-card > h3 \{ position: sticky; top: 0;/, "the title stays while the notes scroll");
+  // The form is not stretched to the height of the notes.
+  assert.match(css, /\.journal-layout \{[^}]*align-items: start;/);
+  // In one column a box that stayed at the top would lie over the symbols.
+  const narrow = css.slice(css.lastIndexOf("@media (max-width: 860px) {")).split("\n}")[0];
+  assert.match(narrow, /\.notes-card \{ grid-column: auto; grid-row: auto; position: static; \}/);
+  assert.match(css, /@media print \{\s*\.notes-card \{ position: static; max-height: none; overflow: visible; \}/, "a printed journal is whole");
+  // A new note goes on top, and the box scrolls back to show it.
+  assert.match(read("public/journal-ui.js"), /if \(notes\[0\]\?\.id !== topNote\) list\.parentElement\.scrollTop = 0;/);
+});
+
+test("the hero has one button, and a deeper reading is offered under a reading, not in the hero", () => {
   const css = read("public/site.css");
   for (const html of [home, assistantPage]) {
     const hero = block(html, "assistant", "section");
@@ -106,9 +132,14 @@ test("the hero has one button, and a deeper reading is not offered while it is s
     assert.doesNotMatch(hero, /cta-deeper|deeper reading|amaphupho\.co\.za|hero-note/i);
     const card = hero.slice(hero.indexOf('<div class="hero-card">'), hero.indexOf('id="assistant-status"'));
     assert.equal((card.match(/class="btn/g) || []).length, 1);
-    // Switched off: the page does not promise a deeper reading anywhere.
-    assert.equal(ACCOUNT_BASE, "");
-    assert.doesNotMatch(visible(html.slice(html.indexOf("<main"), html.indexOf("</main>"))), /deeper reading/i);
+    // Switched on: the page says plainly when a dream leaves it, and the policy lets it reach amaphupho only.
+    assert.equal(ACCOUNT_BASE, "https://www.amaphupho.co.za");
+    const words = visible(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
+    assert.match(words, /Unless you add your own AI key, a deeper reading is the one time a dream leaves this page\. It goes to amaphupho\.co\.za under your own amaphupho account, and only after you press Send my dream\./);
+    assert.match(words, /press Get a deeper reading under a reading in the chat\. You sign in with your amaphupho account and come straight back here\./);
+    for (const file of ["public/_headers", "netlify.toml"]) {
+      assert.match(read(file), /connect-src 'self' [^;]*https:\/\/www\.amaphupho\.co\.za;/, file);
+    }
     // amaphupho.co.za is linked from the footer only.
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     assert.doesNotMatch(main, /href="https:\/\/www\.amaphupho\.co\.za/);
@@ -120,8 +151,58 @@ test("the hero has one button, and a deeper reading is not offered while it is s
   assert.match(css, /a\[href\$="#deeper-reading"\]:focus-visible \{ outline: 3px solid var\(--clay\)/);
   assert.doesNotMatch(css, /a\[href="https:\/\/www\.amaphupho\.co\.za\/"\]/);
   const site = read("public/agentic/site.js");
+  // Save to my journal is a real button, quieter than the deeper reading, and thumb-sized on a phone.
+  assert.match(css, /#agent-app \.ns-msg\.bot \.reading-save \{[^}]*border: 1px solid var\(--leaf\);[^}]*border-radius: 999px;[^}]*background: transparent;/);
+  assert.match(css, /#agent-app \.ns-msg\.bot \.reading-save \{ min-height: 44px; \}/);
+  assert.match(css, /\.reading-save:focus-visible \{ outline: 3px solid var\(--clay\)/);
   assert.match(site, /closest\('a\[href\$="#deeper-reading"\]'\)/);
-  assert.match(site, /event\.preventDefault\(\);\s*startDeeperReading\(/);
+  // While the chat is busy the press opens no box: a yes given then would have no request of its own.
+  assert.match(site, /event\.preventDefault\(\);\s*(?:\/\/[^\n]*\s*)?if \(chatBusy\(\) \|\| hasApprovedDream\(\)\) \{\s*noticeBox\([^;]*\);\s*return;\s*\}\s*startDeeperReading\(/);
+  // A yes is for one request: whatever came of that request, no yes is left for a later line.
+  assert.match(site, /if \(await sendToChat\(DEEPER_REQUEST\)\) while \(chatBusy\(\) && hasApprovedDream\(\)\) await aMoment\(\);\s*takeApprovedDream\(\);\s*\}/);
+});
+
+test("the pages say that a note keeps the reading too, and that the chat waits in the tab during the sign-in", () => {
+  for (const html of [home, assistantPage]) {
+    const words = visible(html);
+    assert.match(words, /Read the short notes that come back\. Press Save to my journal under them to keep your words and the reading in your private journal\./);
+    assert.doesNotMatch(words, /Say save it/);
+    assert.match(visible(block(html, "deeper-note", "p")), /While you sign in, your recent chat is kept in this tab, so it can be put back when you come back\. $/);
+  }
+  const site = read("public/agentic/site.js");
+  assert.match(site, /Your recent chat is kept in this tab, so it can be put back when you come back\. Notes in your journal stay as they are\./);
+  assert.doesNotMatch(site, /chat starts fresh when you come back/);
+});
+
+test("a reading is drawn from text only, and the kept chat stays in the tab under one name", () => {
+  const drawn = ["public/agentic/reading-view.js", "public/agentic/chat-keep.js", "public/agentic/waiting-tips.js", "public/journal-ui.js", "public/agentic/site.js"];
+  for (const file of drawn) assert.doesNotMatch(read(file), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment/, file);
+  for (const file of drawn.slice(0, 3)) {
+    const code = read(file);
+    assert.doesNotMatch(code, /localStorage|indexedDB|document\.cookie|\bfetch\(|XMLHttpRequest|sendBeacon/, file);
+    assert.doesNotMatch(code, /^import\b/m, `${file} imports nothing`);
+  }
+  const names = read("public/agentic/chat-keep.js").match(/"amaphupho\.[\w.]+"/g);
+  assert.deepEqual(names, ['"amaphupho.chat.kept.v1"']);
+  // The page hands it the tab's storage, never the browser's own.
+  const site = read("public/agentic/site.js");
+  assert.match(site, /keepChat\(window\.sessionStorage,/);
+  assert.match(site, /takeKeptChat\(window\.sessionStorage,/);
+  assert.doesNotMatch(site, /localStorage/);
+});
+
+test("the tips while a deeper reading is written share one place, and nothing moves for who asked for less motion", () => {
+  const css = read("public/site.css");
+  // One place for all of them: the line keeps its size when the next tip comes.
+  assert.match(css, /#agent-app \.waiting-tips \{[^}]*display: grid;/);
+  assert.match(css, /#agent-app \.waiting-tip \{[^}]*grid-area: 1 \/ 1;/);
+  assert.match(css, /#agent-app \.waiting-tip \{[^}]*visibility: hidden;/);
+  assert.match(css, /#agent-app \.waiting-tip\.is-on \{[^}]*visibility: visible;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*#agent-app \.waiting-tip,\s*#agent-app \.waiting-tip\.is-on \{ transition: none; \}/);
+  // On a phone the line above the tips is wider than the chat: it wraps, it is not cut off.
+  assert.match(css, /#agent-app \.ns-turn-status\.with-tips \.ns-turn-status-text \{[^}]*white-space: normal;/);
+  // The old words, from before the reading stayed on this page.
+  assert.doesNotMatch(read("public/agentic/site.js"), /amaphupho\.co\.za open/);
 });
 
 test("the top menu has no link to the assistant page", () => {
@@ -136,7 +217,7 @@ test("the top menu has no link to the assistant page", () => {
 
 test("the copy rules hold on every page and in the page code", () => {
   const pages = ["public/index.html", "public/agentic/index.html", "public/404.html", "public/thanks.html", "agentic-peers/dream-symbol-lexicon/index.html"];
-  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "agentic-peers/dream-symbol-lexicon/site.js"];
+  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "public/agentic/reading-view.js", "public/agentic/chat-keep.js", "public/agentic/waiting-tips.js", "agentic-peers/dream-symbol-lexicon/site.js"];
   for (const file of [...pages, ...code]) {
     const text = read(file);
     assert.doesNotMatch(text, /[\u2013\u2014]/, `${file} has an em or en dash`);
@@ -193,7 +274,7 @@ test("no cookies: the privacy line is on both pages and nothing in the code can 
   for (const html of [home, assistantPage]) {
     assert.match(visible(block(html, "privacy", "section")), /No cookies and no tracking\. Your notes, and a key if you add one, are kept in this browser's own storage\./);
   }
-  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "agentic-peers/dream-symbol-lexicon/site.js"];
+  const code = ["public/site.css", "public/journal-ui.js", "public/agentic/site.js", "public/agentic/site-actions.js", "public/agentic/normal-mode.js", "public/agentic/reading-view.js", "public/agentic/chat-keep.js", "public/agentic/waiting-tips.js", "agentic-peers/dream-symbol-lexicon/site.js"];
   for (const file of code) assert.doesNotMatch(read(file), /document\.cookie/, `${file} touches document.cookie`);
   const hosting = ["netlify.toml", "agentic-peers/dream-symbol-lexicon/netlify.toml", "public/_headers", "agentic-peers/dream-symbol-lexicon/_headers", "cloudflare/updates/src/signup.js", "cloudflare/updates/src/index.ts"];
   for (const file of hosting) {
@@ -405,10 +486,15 @@ test("the return page from the amaphupho sign-in has no chat and hides the one-t
   assert.match(page, /<script type="module" src="\.\/amaphupho-return\.js"><\/script>/);
   assert.equal((page.match(/<script/g) || []).length, 1);
   assert.doesNotMatch(page, /id="agent-app"|runtime\/|site\.js|journal-ui/);
-  assert.match(page, /<a class="btn" id="return-link" href="\/#agent-app">Back to the chat<\/a>/);
-  assert.match(page, /id="return-note" role="status"/);
+  // Leaving the page while it waits cuts the sign-in off, so its button is hidden from the start.
+  assert.match(page, /<p id="return-way" hidden><a class="btn" id="return-link" href="\/#agent-app">Back to the chat<\/a><\/p>/);
+  // The page's own words must stay true when its script never loads. The script puts its own in their place.
+  assert.match(page, /id="return-note" role="status">Finishing your sign-in\. If this page is still here after a minute, press Home above and start again from the chat\.</);
+  assert.equal(script.includes("Finishing your sign-in. This can take a few seconds. Please wait here: the chat opens by itself."), true);
+  for (const bar of ['<header class="site-header">', '<footer class="site-footer">']) assert.equal(page.includes(bar), true, bar);
   // The code is taken out of the address before anything else happens.
-  assert.equal(script.indexOf("history.replaceState") < script.indexOf("finishSignIn(search)"), true);
+  assert.equal(script.includes("finishSignIn(search, over)"), true);
+  assert.equal(script.indexOf("history.replaceState") < script.indexOf("finishSignIn(search, over)"), true);
   assert.deepEqual(script.match(/from ['"][^'"]+['"]/g), ['from "./amaphupho-account.js"']);
   assert.doesNotMatch(script, /innerHTML|localStorage|document\.cookie/);
   for (const text of [page, script]) assert.doesNotMatch(text, /[\u2013\u2014]|Amaphupho|lexicon/);
@@ -425,7 +511,11 @@ test("the box asks before a dream is sent, and says what it costs", () => {
     "Nothing else is sent: not your journal, not this chat.",
     "Your dream is not sent yet.",
     "Sign out of amaphupho on this page",
+    "Your sign-in was cut off before it was finished. Nothing was sent and no credit was used. You can sign in again here.",
   ]) assert.equal(site.includes(words), true, words);
+  assert.match(site, /startDeeperReading\(back\.dream, back\.cutOff \? CUT_OFF : ""\)/);
+  // Also when the browser brings the chat page back whole with Back.
+  assert.match(site, /if \(!event\.persisted\) return;\s+dropKept\(\);\s+resumeDeeperReading\(\);/);
   // Switched off, the page's question is skipped because nothing is sent.
   assert.match(site, /if \(!deeperReadingOpen\(\)\) return true;/);
   // The sign-in stays in this tab: no new window is opened for it.

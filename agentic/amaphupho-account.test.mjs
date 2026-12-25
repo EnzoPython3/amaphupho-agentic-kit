@@ -16,11 +16,17 @@ import {
   deeperReadingOpen,
   finishSignIn,
   forgetPass,
+  forgetReturn,
   hasApprovedDream,
+  readingShown,
+  returnPlace,
   signInAddress,
   takeApprovedDream,
   takeReturn,
+  waitsForReading,
 } from "../public/agentic/amaphupho-account.js";
+import { RETURN_WORDS, WAITING, finishReturn } from "../public/agentic/amaphupho-return.js";
+import { keptPath } from "../public/agentic/chat-keep.js";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const source = fs.readFileSync(path.join(here, "../public/agentic/amaphupho-account.js"), "utf8");
@@ -28,6 +34,7 @@ const AMAPHUPHO = "https://www.amaphupho.co.za";
 const SITE = "https://agentic.amaphupho.co.za";
 const DREAM = "I stood in a river with my grandmother and the water was warm.";
 const PASS = "made-up-pass-for-tests-0123456789";
+const RETRY = "amaphupho.account.retry.v1";
 
 /** A tab: its own storage, a clock that can be moved, and a made-up amaphupho that answers. */
 function tab(answer = () => ({ status: 500, body: {} })) {
@@ -61,9 +68,9 @@ async function signIn(page, body = { access_token: PASS, expires_in: 1800, credi
   return { address, result };
 }
 
-test("as shipped, a deeper reading is switched off and nothing can be sent", async () => {
-  assert.equal(ACCOUNT_BASE, "");
-  assert.equal(deeperReadingOpen(), false);
+test("as shipped, a deeper reading points at amaphupho only, and an empty address switches it off", async () => {
+  assert.equal(ACCOUNT_BASE, "https://www.amaphupho.co.za");
+  assert.equal(deeperReadingOpen(), true);
   const page = tab();
   const off = { ...page.over, base: "" };
   assert.equal(await signInAddress(DREAM, "/", off), "");
@@ -138,7 +145,7 @@ test("coming back finishes the sign-in once, and keeps the pass in this tab only
   const result = await finishSignIn(search, page.over);
   assert.deepEqual(result, { ok: true, returnTo: "/agentic/", reason: "" });
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, `${AMAPHUPHO}/api/agentic/token`);
+  assert.equal(calls[0].url, `${AMAPHUPHO}/.netlify/functions/agenticToken`);
   assert.equal(calls[0].options.method, "POST");
   assert.equal(calls[0].options.credentials, "omit");
   assert.equal(calls[0].options.referrerPolicy, "no-referrer");
@@ -209,8 +216,164 @@ test("a return that does not match, was refused, or came too late is not used", 
     const result = await finishSignIn(`?code=c&state=${address.searchParams.get("state")}`, page.over);
     assert.deepEqual(result, { ok: false, returnTo: "/", reason: "failed" }, JSON.stringify(reply));
     assert.equal(currentPass(page.over), null);
+    // No answer at all may be a visitor who is leaving the page, so then the dream still waits.
+    assert.deepEqual(takeReturn(page.over), reply === "network down" ? { dream: DREAM, cutOff: true } : null, JSON.stringify(reply));
+  }
+});
+
+/** A sign-in that is waiting for amaphupho on the return page. answer() ends the wait. */
+async function waiting(returnTo = "/") {
+  let answer;
+  const page = tab(() => new Promise((resolve) => { answer = resolve; }));
+  const address = new URL(await signInAddress(DREAM, returnTo, page.over));
+  const search = `?code=one-time-code&state=${address.searchParams.get("state")}`;
+  const result = finishSignIn(search, page.over);
+  await new Promise(setImmediate);
+  assert.equal(page.sent.length, 1, "the code is on its way");
+  return { page, search, result, answer: (reply) => answer(reply) };
+}
+
+test("a sign-in that is cut off is told to the chat page once, with the dream", async () => {
+  // The visitor leaves the return page while it waits for amaphupho. The dream waits, not the code.
+  const { page, search } = await waiting("/agentic/");
+  assert.deepEqual([...page.store.keys()], ["amaphupho.account.back.v1"]);
+  assert.deepEqual(JSON.parse(page.store.get("amaphupho.account.back.v1")), { dream: DREAM, returnTo: "/agentic/", at: page.clock.now });
+  // Back on the return page, with a reload or with Allow pressed again: nothing more is sent.
+  for (const again of ["", search, search.replace("one-time", "second")]) {
+    assert.deepEqual(await finishSignIn(again, page.over), { ok: false, returnTo: "/agentic/", reason: "cut_off" }, again);
+  }
+  assert.equal(page.sent.length, 1);
+  assert.deepEqual(takeReturn(page.over), { dream: DREAM, cutOff: true });
+  assert.equal(takeReturn(page.over), null, "once");
+  assert.equal((await finishSignIn("", page.over)).reason, "no_sign_in");
+  assert.equal(page.store.size, 0);
+
+  // It is news for as long as a sign-in may take.
+  const late = (await waiting()).page;
+  late.clock.now += 15 * 60 * 1000;
+  assert.deepEqual(takeReturn(late.over), { dream: DREAM, cutOff: true });
+
+  // Old news, a sign-out, words read on the return page and a new sign-in each end it.
+  const ends = {
+    "a quarter of an hour": (tabNow) => { tabNow.clock.now += 15 * 60 * 1000 + 1; },
+    "signing out": (tabNow) => forgetPass(tabNow.over),
+    "read on the return page": (tabNow) => forgetReturn(tabNow.over),
+    "a new sign-in": (tabNow) => signInAddress("Another dream.", "/", tabNow.over),
+  };
+  for (const [what, end] of Object.entries(ends)) {
+    const cut = (await waiting()).page;
+    await end(cut);
+    assert.equal(takeReturn(cut.over), null, what);
+  }
+});
+
+test("a sign-in that is finished after all is not called cut off", async () => {
+  const { page, result, answer } = await waiting("/agentic/");
+  answer({ status: 200, body: { access_token: PASS, expires_in: 1800, credits: 3 } });
+  assert.deepEqual(await result, { ok: true, returnTo: "/agentic/", reason: "" });
+  assert.equal((await finishSignIn("", page.over)).reason, "no_sign_in");
+  assert.deepEqual(takeReturn(page.over), { dream: DREAM });
+});
+
+/** The return page, as far as its script needs it. As the page is written, its button is hidden. */
+function returnPage(search) {
+  const bars = [{ inert: false }, { inert: false }];
+  const note = { textContent: "as written" };
+  const way = { hidden: true };
+  const link = { href: "" };
+  const seen = { address: "", went: [], timers: new Map(), onPress: [] };
+  const win = {
+    document: {
+      addEventListener: (kind, run) => seen.onPress.push([kind, run]),
+      querySelector: (name) => ({ "#return-note": note, "#return-way": way, "#return-link": link }[name] || null),
+      querySelectorAll: (names) => (names === ".site-header, .site-footer" ? bars : []),
+    },
+    history: { replaceState: (_state, _title, path) => { seen.address = path; } },
+    location: { search, pathname: RETURN_PATH, replace: (to) => seen.went.push(to) },
+    setTimeout: (run, ms) => { seen.timers.set(7, { run, ms }); return 7; },
+    clearTimeout: (id) => seen.timers.delete(id),
+  };
+  return { win, note, way, link, seen, pressable: () => !way.hidden && bars.every((bar) => !bar.inert), held: () => way.hidden && bars.every((bar) => bar.inert) };
+}
+
+/** Come back to the return page and stand still while it waits for amaphupho. */
+async function arrive(returnTo = "/") {
+  let answer;
+  const page = tab(() => new Promise((resolve) => { answer = resolve; }));
+  const address = new URL(await signInAddress(DREAM, returnTo, page.over));
+  const shown = returnPage(`?code=one-time-code&state=${address.searchParams.get("state")}`);
+  const done = finishReturn(shown.win, page.over);
+  await new Promise(setImmediate);
+  return { page, shown, done, answer: (reply) => answer(reply) };
+}
+
+test("nothing on the return page can be pressed while the sign-in is being finished", async () => {
+  const { page, shown, done, answer } = await arrive("/agentic/");
+  assert.equal(shown.seen.address, RETURN_PATH, "the one-time code is out of the address");
+  assert.equal(shown.held(), true);
+  assert.equal(shown.note.textContent, WAITING);
+  answer({ status: 200, body: { access_token: PASS, expires_in: 1800, credits: 3 } });
+  await done;
+  // It goes on by itself, and still cannot be pressed on the way.
+  assert.deepEqual(shown.seen.went, ["/agentic/#agent-app"]);
+  assert.equal(shown.held(), true);
+  assert.equal(shown.seen.timers.size, 0);
+  assert.deepEqual(takeReturn(page.over), { dream: DREAM });
+});
+
+test("when finishing takes too long the return page says so and shows the way back", async () => {
+  const { page, shown, done, answer } = await arrive("/agentic/");
+  const timer = shown.seen.timers.get(7);
+  assert.equal(timer.ms, 10000);
+  timer.run();
+  assert.equal(shown.note.textContent, RETURN_WORDS.slow);
+  assert.equal(shown.pressable(), true);
+  assert.equal(shown.link.href, "/agentic/#agent-app", "back to the page the visitor came from");
+  assert.deepEqual(shown.seen.onPress, [], "leaving now cuts the sign-in off, and the chat says so");
+  // An answer that still comes is used.
+  answer({ status: 200, body: { access_token: PASS, expires_in: 1800, credits: 3 } });
+  await done;
+  assert.deepEqual(shown.seen.went, ["/agentic/#agent-app"]);
+  assert.deepEqual(takeReturn(page.over), { dream: DREAM });
+});
+
+test("a sign-in that failed is told on the return page, and not again in the chat", async () => {
+  for (const reply of [{ status: 400, body: { error: "invalid_grant" } }, "network down"]) {
+    const { page, shown, done, answer } = await arrive();
+    answer(reply);
+    await done;
+    assert.equal(shown.note.textContent, RETURN_WORDS.failed);
+    assert.equal(shown.pressable(), true);
+    assert.equal(shown.link.href, "/#agent-app");
+    assert.deepEqual(shown.seen.went, []);
+    // Any press on the page now, the menu's links too.
+    for (const [kind, run] of shown.seen.onPress) if (kind === "click") run();
     assert.equal(takeReturn(page.over), null);
   }
+  const other = returnPage("");
+  await finishReturn(other.win, tab().over);
+  assert.equal(other.note.textContent, RETURN_WORDS.no_sign_in);
+  assert.equal(other.pressable(), true);
+  // Whatever went wrong, the words say that nothing was sent.
+  for (const [reason, words] of Object.entries(RETURN_WORDS)) assert.match(words, /Nothing was sent/, reason);
+});
+
+test("back on the return page after leaving it too early, the visitor goes straight on to the chat", async () => {
+  const { page } = await waiting("/agentic/");
+  const shown = returnPage("");
+  await finishReturn(shown.win, page.over);
+  assert.deepEqual(shown.seen.went, ["/agentic/#agent-app"]);
+  assert.equal(shown.held(), true);
+  assert.deepEqual(takeReturn(page.over), { dream: DREAM, cutOff: true });
+});
+
+test("the return page knows the way back before the sign-in is finished", async () => {
+  const page = tab();
+  assert.equal(returnPlace(page.over), "/");
+  await signInAddress(DREAM, "/agentic/", page.over);
+  assert.equal(returnPlace(page.over), "/agentic/");
+  page.store.set("amaphupho.account.pending.v1", JSON.stringify({ returnTo: "https://evil.example/" }));
+  assert.equal(returnPlace(page.over), "/");
 });
 
 test("the pass ends when amaphupho says, and never lasts more than an hour here", async () => {
@@ -244,7 +407,7 @@ test("a dream is sent once, under the pass, and the reading comes back as writte
   assert.deepEqual(result, { status: "shown", sent: true, reading, creditsLeft: 2 });
   assert.equal(page.sent.length, 1);
   const { url, options, body } = page.sent[0];
-  assert.equal(url, `${AMAPHUPHO}/api/agentic/deeper-reading`);
+  assert.equal(url, `${AMAPHUPHO}/.netlify/functions/agenticReading`);
   assert.equal(options.method, "POST");
   assert.equal(options.headers.Authorization, `Bearer ${PASS}`);
   assert.equal(options.credentials, "omit");
@@ -254,7 +417,11 @@ test("a dream is sent once, under the pass, and the reading comes back as writte
   assert.match(body.request_id, /^[\w-]{16,}$/);
   // The credit count follows what amaphupho said.
   assert.deepEqual(currentPass(page.over), { credits: 2 });
-  assert.equal(page.store.has("amaphupho.account.retry.v1"), false);
+  // The request is remembered until the page says that the reading is on it.
+  assert.equal(waitsForReading(DREAM, page.over), true);
+  readingShown(DREAM, page.over);
+  assert.equal(waitsForReading(DREAM, page.over), false);
+  assert.equal(page.store.has(RETRY), false);
 
   // Nothing is sent without a dream, with too long a dream, or without a sign-in.
   assert.deepEqual(await askDeeperReading("   ", page.over), { status: "no_dream", sent: false });
@@ -283,6 +450,26 @@ test("each answer from amaphupho becomes one plain outcome", async () => {
   for (const reply of [{ status: 500, body: {} }, { status: 200, body: {} }, { status: 200, body: { reading: "   " } }, { status: 200, body: { reading: 7 } }, { status: 200, body: { reading: "x".repeat(20001) } }, { status: 200, body: null }, "network down"]) {
     assert.deepEqual((await outcome(reply)).result, { status: "failed", sent: true }, JSON.stringify(reply).slice(0, 60));
   }
+  // A failure after amaphupho began to write comes as 200, with the status of it inside.
+  const inside = (httpStatus, more = {}) => outcome({ status: 200, body: { error: "made up", httpStatus, ...more } });
+  for (const code of [401, 403]) {
+    const { result, page } = await inside(code);
+    assert.deepEqual(result, { status: "expired", sent: true }, String(code));
+    assert.equal(currentPass(page.over), null, String(code));
+  }
+  const spent = await inside(402);
+  assert.deepEqual(spent.result, { status: "no_credits", sent: true, creditsLeft: 0 });
+  assert.deepEqual(currentPass(spent.page.over), { credits: 0 });
+  assert.equal((await inside(413)).result.status, "too_long");
+  assert.equal((await inside(429)).result.status, "busy");
+  for (const code of [200, 409, 500, 502, 504, "401", 401.5, null, [401]]) {
+    const { result, page } = await inside(code);
+    assert.deepEqual(result, { status: "failed", sent: true }, JSON.stringify(code));
+    assert.deepEqual(currentPass(page.over), { credits: 3 }, "the sign-in stays");
+  }
+  // A reading that came is a reading, whatever else the answer holds. A real error is not read twice.
+  assert.equal((await inside(401, { reading: "A reading.", credits_left: 1 })).result.status, "shown");
+  assert.equal((await outcome({ status: 500, body: { httpStatus: 401 } })).result.status, "failed");
   // An odd credit count is left out, not shown.
   const odd = await outcome({ status: 200, body: { reading: "A reading.", credits_left: "lots" } });
   assert.deepEqual(odd.result, { status: "shown", sent: true, reading: "A reading.", creditsLeft: null });
@@ -299,14 +486,127 @@ test("a dream that did not come back is asked for again as the same request", as
   const ids = page.sent.map((call) => call.body.request_id);
   assert.equal(new Set(ids).size, 1, "three tries, one request id, so one credit at most");
 
-  // Once it has come back, the next sending is a new request, even with the same words.
+  // It came, but it could not be shown: a page that waited too long, for example. Still the same request.
   await askDeeperReading(DREAM, page.over);
-  assert.notEqual(page.sent[3].body.request_id, ids[0]);
+  assert.equal(page.sent[3].body.request_id, ids[0]);
+  // Once it is on the page, the next sending is a new request, even with the same words.
+  readingShown(DREAM, page.over);
+  await askDeeperReading(DREAM, page.over);
+  assert.notEqual(page.sent[4].body.request_id, ids[0]);
   // Other words are another request.
   fail = true;
-  await askDeeperReading(DREAM, page.over);
   await askDeeperReading(`${DREAM} And a snake.`, page.over);
   assert.notEqual(page.sent[5].body.request_id, page.sent[4].body.request_id);
+});
+
+/** Send the dream, get this answer, and send it once more, after a new sign-in where one is needed. */
+async function twice(first) {
+  const page = tab((call, nth) => (nth === 1 ? "network down" : nth === 2 ? first : { status: 200, body: { reading: "A reading.", credits_left: 2 } }));
+  await signIn(page);
+  await askDeeperReading(DREAM, page.over);
+  await askDeeperReading(DREAM, page.over);
+  if (!currentPass(page.over)) await signIn(page);
+  assert.equal((await askDeeperReading(DREAM, page.over)).status, "shown");
+  return page.sent.map((call) => call.body.request_id);
+}
+
+test("only a request that amaphupho cannot take is made anew", async () => {
+  const says = (status) => [{ status, body: { error: "made up" } }, { status: 200, body: { error: "made up", httpStatus: status } }];
+  // The first try was lost. Its reading may be written and paid, so whatever comes next, it stays the same request.
+  const same = [401, 402, 403, 429, 500, 502, 503, 504].flatMap(says);
+  for (const answer of [...same, "network down", { status: 200, body: null }, { status: 200, body: {} }]) {
+    const ids = await twice(answer);
+    assert.equal(new Set(ids).size, 1, JSON.stringify(answer));
+  }
+  // A request that is refused for what it holds would be refused for ever.
+  for (const answer of [400, 409, 413].flatMap(says)) {
+    const ids = await twice(answer);
+    assert.equal(ids[0], ids[1], JSON.stringify(answer));
+    assert.notEqual(ids[1], ids[2], JSON.stringify(answer));
+  }
+});
+
+test("a dream without its reading is remembered beside the others, in this tab only", async () => {
+  const page = tab(() => "network down");
+  await signIn(page);
+  const first = "I dreamed of a river.";
+  const others = ["I dreamed of a house.", "I dreamed of cattle.", "I dreamed of a snake.", "I dreamed of rain."];
+  for (const dream of [first, ...others]) await askDeeperReading(dream, page.over);
+  await askDeeperReading(first, page.over);
+  const ids = page.sent.map((call) => call.body.request_id);
+  assert.equal(new Set(ids).size, 5, "five dreams, five requests");
+  assert.equal(ids[5], ids[0], "the first one is still the same request");
+  for (const dream of [first, ...others]) assert.equal(waitsForReading(dream, page.over), true, dream);
+  // One reading shows: only its own request is done.
+  readingShown(others[0], page.over);
+  assert.deepEqual([first, ...others].map((dream) => waitsForReading(dream, page.over)), [true, false, true, true, true]);
+  // Only the exact words that were sent count, because amaphupho compares them too.
+  for (const other of ["i dreamed of a river.", "I dreamed of a river", "I dreamed", "", null, undefined]) assert.equal(waitsForReading(other, page.over), false, String(other));
+  readingShown("", page.over);
+  readingShown(undefined, page.over);
+  assert.equal(waitsForReading(first, page.over), true);
+
+  // The list is short: the one that was sent the longest ago goes first.
+  for (const dream of ["one", "two", "three"]) await askDeeperReading(dream, page.over);
+  assert.deepEqual(JSON.parse(page.store.get(RETRY)).map((one) => one.dream), ["three", "two", "one", first, others[3]]);
+  // Signing out leaves none of the words behind.
+  forgetPass(page.over);
+  assert.equal(waitsForReading(first, page.over), false);
+  assert.equal(page.store.size, 0);
+});
+
+test("a dream that is tried again and again stands in the list once", async () => {
+  const page = tab(() => "network down");
+  await signIn(page);
+  const first = "I dreamed of a river.";
+  await askDeeperReading(first, page.over);
+  for (let nth = 0; nth < 5; nth += 1) await askDeeperReading(DREAM, page.over);
+  assert.deepEqual(JSON.parse(page.store.get(RETRY)).map((one) => one.dream), [DREAM, first]);
+  // So it did not push the other one out.
+  await askDeeperReading(first, page.over);
+  assert.equal(page.sent[6].body.request_id, page.sent[0].body.request_id);
+});
+
+test("what the tab holds for a second try is used only when it is whole", async () => {
+  for (const odd of ["not json", "5", "null", JSON.stringify("text"), JSON.stringify({ dream: DREAM, id: "an-older-shape-0123" }), JSON.stringify([null, 5, "text", { dream: DREAM }, { id: "no-dream-0123456789" }, { dream: DREAM, id: 7 }])]) {
+    const page = tab(() => ({ status: 200, body: { reading: "A reading.", credits_left: 2 } }));
+    await signIn(page);
+    page.store.set(RETRY, odd);
+    assert.equal(waitsForReading(DREAM, page.over), false, odd);
+    assert.equal((await askDeeperReading(DREAM, page.over)).status, "shown", odd);
+    assert.match(page.sent[0].body.request_id, /^[0-9a-f-]{36}$/, odd);
+    readingShown(DREAM, page.over);
+    assert.equal(page.store.has(RETRY), false, odd);
+  }
+  // A browser that blocks storage: the dream can still be sent, and nothing breaks.
+  const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => { throw new Error("blocked"); } };
+  assert.equal(waitsForReading(DREAM, { storage: blocked }), false);
+  assert.equal(waitsForReading(DREAM, { storage: null }), false);
+  readingShown(DREAM, { storage: blocked });
+  readingShown(DREAM, { storage: null });
+});
+
+test("the page stops waiting while the chat can still show what became of the dream", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const page = tab();
+  await signIn(page);
+  page.over.fetch = (url, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")));
+  });
+  let result = null;
+  const asked = askDeeperReading(DREAM, page.over).then((answer) => {
+    result = answer;
+  });
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+  // It waits for 60 seconds. The chat gives a whole message 90.
+  t.mock.timers.tick(60 * 1000 - 1);
+  await settled();
+  assert.equal(result, null, "a slow reading is waited for");
+  t.mock.timers.tick(1);
+  await settled();
+  assert.deepEqual(result, { status: "failed", sent: true });
+  await asked;
+  assert.equal(waitsForReading(DREAM, page.over), true);
 });
 
 test("one yes sends one dream", () => {
@@ -330,4 +630,13 @@ test("the file follows the copy rules and keeps to the tab", () => {
   assert.doesNotMatch(source, /from ['"]/, "it stands alone");
   assert.match(source, /sessionStorage/);
   assert.equal((source.match(/credentials: "omit"/g) || []).length, 2);
+});
+
+test("the chat is kept for the very page the sign-in comes back to", async () => {
+  const page = tab();
+  for (const from of ["/", "/agentic/", "/agentic", "/agentic/index.html", "/index.html", "/thanks.html", "//evil.example", "", undefined]) {
+    await signInAddress(DREAM, from, page.over);
+    const back = JSON.parse(page.store.get("amaphupho.account.pending.v1")).returnTo;
+    assert.equal(keptPath(from), back, String(from));
+  }
 });

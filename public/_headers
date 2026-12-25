@@ -11,7 +11,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Cache-Control: public, max-age=0, must-revalidate, no-transform
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://agentic-dictionary.amaphupho.co.za https://api.otari.ai https://eu.api.otari.ai https://otari.ai https://openrouter.ai; frame-src 'self' https://agentic-dictionary.amaphupho.co.za; base-uri 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://agentic-dictionary.amaphupho.co.za https://api.otari.ai https://eu.api.otari.ai https://otari.ai https://openrouter.ai https://www.amaphupho.co.za; frame-src 'self' https://agentic-dictionary.amaphupho.co.za; base-uri 'self'; frame-ancestors 'none'
 
 # Stage 1 discovery can start at the site root, so / must send CORS too.
 /

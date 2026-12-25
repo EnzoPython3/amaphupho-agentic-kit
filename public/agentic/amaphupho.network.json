@@ -1,11 +1,12 @@
 {
   "metadata": {
-    "description": "Ask the dream symbol dictionary for a symbol reading, list your private dream journal, save a note in this browser, and count symbols that come back. With a key, replies can follow English, isiZulu or Sesotho.",
+    "description": "Ask the dream symbol dictionary for a symbol reading, list your private dream journal, save a note in this browser, count symbols that come back, and get a deeper reading with your own amaphupho account when you ask. With a key, replies can follow English, isiZulu or Sesotho.",
     "sample_queries": [
       "snakes, water",
       "What have I written in my journal?",
       "Save a note that I dreamed of a river beside the house.",
-      "Which symbols come back in my journal?"
+      "Which symbols come back in my journal?",
+      "I would like a deeper reading."
     ]
   },
   "llm_config": {
@@ -31,7 +32,7 @@
     {
       "name": "amaphupho_assistant",
       "function": {
-        "description": "Asks the dream symbol dictionary for a symbol reading and hands journal work to journal_keeper. Normal mode does this without a key. With a key, replies can follow English, isiZulu or Sesotho.",
+        "description": "Asks the dream symbol dictionary for a symbol reading, hands journal work to journal_keeper, and asks amaphupho for a deeper reading with the visitor's own account when the visitor asks and agrees. Normal mode does this without a key. With a key, replies can follow English, isiZulu or Sesotho.",
         "parameters": {
           "type": "object",
           "properties": {

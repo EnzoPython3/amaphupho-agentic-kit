@@ -5,7 +5,7 @@
       "name": "amaphupho",
       "front_man": "amaphupho_assistant",
       "hocon": "./amaphupho.network.json",
-      "description": "Ask the dream symbol dictionary for a symbol reading, list your private dream journal, save a note in this browser, and count symbols that come back. With a key, replies can follow English, isiZulu or Sesotho.",
+      "description": "Ask the dream symbol dictionary for a symbol reading, list your private dream journal, save a note in this browser, count symbols that come back, and get a deeper reading with your own amaphupho account when you ask. With a key, replies can follow English, isiZulu or Sesotho.",
       "tags": [
         "agentified-website"
       ],
@@ -13,7 +13,8 @@
         "snakes, water",
         "What have I written in my journal?",
         "Save a note that I dreamed of a river beside the house.",
-        "Which symbols come back in my journal?"
+        "Which symbols come back in my journal?",
+        "I would like a deeper reading."
       ]
     }
   ],
@@ -28,7 +29,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls only the dream symbol dictionary origin in allowed_peers, after the visitor agrees, plus page-local actions. A deeper reading with the visitor's own amaphupho account is not switched on: that action sends nothing."
+    "note": "Calls only the dream symbol dictionary origin in allowed_peers, after the visitor agrees, plus page-local actions. When the visitor asks for a deeper reading, the page shows the dream and asks first. Only then is that dream sent to amaphupho.co.za under the visitor's own amaphupho account."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
