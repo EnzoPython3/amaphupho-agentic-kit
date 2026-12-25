@@ -345,7 +345,8 @@ test("switched on: every outcome that is not a reading says what was sent and wh
     no_dream: /There was no dream to send, so nothing was sent/,
     needs_sign_in: /You are not signed in to amaphupho on this page, so nothing was sent/,
     expired: /sign-in on this page has ended, so no reading was written and no credit was used/,
-    no_credits: /has no credits left, so no reading was written and nothing was charged/,
+    // Credits are not on sale on amaphupho.co.za, so the page must not tell anyone to add some.
+    no_credits: /has no credits left, so no reading was written and nothing was charged\. Free credits are topped up on the first day of each month\. After that the button works again\.\n/,
     too_long: /longer than amaphupho takes in one go, which is 2000 characters/,
     busy: /amaphupho is busy just now, so no reading was written and no credit was used/,
     failed: /did not come back just now\. Press the button to try again\. The same words count as the same request, so a credit is not taken twice/,

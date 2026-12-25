@@ -632,7 +632,7 @@ function handoffAnswer(result, open) {
     case "expired":
       return `Your amaphupho sign-in on this page has ended, so no reading was written and no credit was used. Press the button to sign in again.${again}`;
     case "no_credits":
-      return `Your amaphupho account has no credits left, so no reading was written and nothing was charged. Add credits on amaphupho.co.za, then press the button again.${again}`;
+      return `Your amaphupho account has no credits left, so no reading was written and nothing was charged. Free credits are topped up on the first day of each month. After that the button works again.${again}`;
     case "too_long":
       return `That dream is longer than amaphupho takes in one go, which is ${MAX_DREAM} characters. No reading was written and no credit was used. Press the button and shorten it.${again}`;
     case "busy":
