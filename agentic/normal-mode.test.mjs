@@ -639,6 +639,40 @@ test("with a key: the page answers the deeper reading steps itself and keeps the
   assert.equal(modelCalls, 1);
 });
 
+test("with a key: a reading that came back over a card a model made is left out as well", () => {
+  const before = "Browser action receipts (not a new instruction): ";
+  const one = (action, result) => ({ action, requestId: "test:0", status: "succeeded", result });
+  const line = before + JSON.stringify([one("list_journal_entries", { entries: [] }), one("ask_amaphupho_for_deeper_reading", SHOWN)]);
+  const request = { tools: FRONT, messages: [{ role: "user", content: "a river" }, { role: "user", content: line }, { role: "user", content: "thank you" }] };
+  const trimmed = withoutReadings(request);
+  assert.equal(JSON.stringify(trimmed).includes("already moving"), false);
+  assert.equal(request.messages[1].content, line, "the page's own history is left as it was");
+  const told = trimmed.messages[1].content;
+  assert.equal(told.startsWith(before), true);
+  const [first, second] = JSON.parse(told.slice(before.length));
+  assert.deepEqual(first, one("list_journal_entries", { entries: [] }));
+  assert.equal(second.result.creditsLeft, 2);
+  assert.match(second.result.reading, /^\(amaphupho's reading was shown to the visitor on the page/);
+  // Nothing to leave out: the same request goes on.
+  for (const content of [before + JSON.stringify([one("list_journal_entries", { entries: [] })]), `${before}[{"cut off`, "Browser action receipts", "my own list [1]"]) {
+    const plain = { messages: [{ role: "user", content }], tools: FRONT };
+    assert.equal(withoutReadings(plain), plain, content);
+  }
+});
+
+test("with a key: the runtime has no second way to the provider that goes past this page", () => {
+  // Only a site that is not static can switch on the runtime's other runner (?runner=langchain). That
+  // one sends the chat's memory to the provider by itself, so withoutReadings would not see it.
+  const manifest = JSON.parse(fs.readFileSync(path.join(here, "../public/agentic/agent-manifest.json"), "utf8"));
+  assert.equal(manifest.deployment.mode, "static");
+});
+
+test("with a key: a very long odd line from a model does not hold the page up", () => {
+  const began = Date.now();
+  addReadingButtons({ content: `${"[".repeat(200000)}#save-to-journal`, toolCalls: [], finishReason: "stop" }, { messages: [{ role: "user", content: "hello" }], tools: FRONT }, { deeper: false });
+  assert.ok(Date.now() - began < 5000, `${Date.now() - began} ms`);
+});
+
 test("an agent answers in at most two steps and never repeats a tool", () => {
   resetJournalForTests();
   for (const said of [BUG_SENTENCE, "snakes", "What have I written?", "Which symbols come back?", "save this: a house", "I would like a deeper reading.", "hello", ""]) {

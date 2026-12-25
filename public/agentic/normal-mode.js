@@ -884,7 +884,7 @@ export function keyModeReply(request, options = {}) {
 }
 
 // A link to the Save button, however a model wrote it.
-const SAVE_LINK = / ?\[[^\]\n]*\]\([^\s)]*#save-to-journal\)/g;
+const SAVE_LINK = / ?\[[^\]\n]{0,200}\]\([^\s)]{0,200}#save-to-journal\)/g;
 
 /** A model copies old links from the chat. A Save link is only ever the page's own, so one a model wrote goes. */
 function withoutSaveLinks(text) {
@@ -1001,6 +1001,19 @@ export function withoutReadings(request) {
     if (message?.role === "assistant" && typeof message.content === "string" && message.content.startsWith(READING_HEADING)) {
       changed = true;
       return { ...message, content: `${READING_HEADING}\n\n${READING_KEPT}` };
+    }
+    // When a visitor presses a card that a model made, the runtime writes the results in the
+    // chat's memory as the visitor's next line: a few words, then a list of receipts.
+    if (message?.role === "user" && RECEIPTS.test(textOf(message.content))) {
+      const line = textOf(message.content);
+      const from = line.indexOf("[");
+      const receipts = from < 0 ? null : parse(line.slice(from));
+      const holds = (one) => Boolean(str(one?.result?.reading));
+      if (Array.isArray(receipts) && receipts.some(holds)) {
+        changed = true;
+        const told = receipts.map((one) => (holds(one) ? { ...one, result: { ...one.result, reading: READING_KEPT } } : one));
+        return { ...message, content: line.slice(0, from) + JSON.stringify(told) };
+      }
     }
     return message;
   });

@@ -500,14 +500,15 @@ export function citeSegments(text, known) {
   MARK.lastIndex = 0;
   let m;
   while ((m = MARK.exec(src)) !== null) {
-    const nums = m[1].split(",").map((part) => part.trim());
+    const parts = m[1].split(",");
+    const nums = parts.map((part) => part.trim());
     if (!nums.some((n) => have.has(Number(n)))) continue;
     pushText(out, src.slice(last, m.index));
     const cites = [{ text: "[" }];
     nums.forEach((n, i) => {
       if (i > 0) {
         cites.push({ text: "," });
-        if (m[1].split(",")[i].startsWith(" ")) cites.push({ text: " " });
+        if (parts[i].startsWith(" ")) cites.push({ text: " " });
       }
       cites.push(have.has(Number(n)) ? { text: n, n: Number(n) } : { text: n });
     });
@@ -559,7 +560,8 @@ export function urlSegments(text) {
     let url = "";
     try {
       const parsed = new URL(addr);
-      if (parsed.protocol === "https:") url = parsed.href;
+      // https://known.example@other.example goes to other.example, so it stays plain text.
+      if (parsed.protocol === "https:" && !parsed.username && !parsed.password) url = parsed.href;
     } catch {
       url = "";
     }

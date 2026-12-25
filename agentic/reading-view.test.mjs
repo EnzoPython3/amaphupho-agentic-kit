@@ -592,6 +592,22 @@ test("urlSegments: closing punctuation and brackets", () => {
   assert.deepEqual(urlSegments(7), []);
 });
 
+test("urlSegments: an address that only looks like a known site stays plain text", () => {
+  for (const s of ["https://www.amaphupho.co.za@other.example/login", "https://name:word@one.example/a", "see https://one.example@two.example."]) {
+    assert.deepEqual(urlSegments(s), [{ text: s }], s);
+  }
+  // Further on in an address an @ is a letter like any other.
+  assert.equal(urlSegments("https://one.example/@name")[0].url, "https://one.example/@name");
+});
+
+test("citeSegments: one mark with very many numbers does not hold the page up", () => {
+  const began = Date.now();
+  const segs = citeSegments(`[${Array(60000).fill("1").join(",")}]`, [1]);
+  assert.equal(segs.length, 1);
+  assert.equal(segs[0].cites.length, 2 * 60000 + 1);
+  assert.ok(Date.now() - began < 5000, `${Date.now() - began} ms`);
+});
+
 test("sameLetters follows the chat's own drawing", () => {
   // The chat makes no link of a label with brackets in it, nor of a link inside bold or italic
   // words or code: all of it is shown as written.

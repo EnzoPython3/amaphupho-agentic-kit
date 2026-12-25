@@ -225,7 +225,7 @@ function chatBusy() {
  * Put words in the chat as if the visitor had typed and sent them. Waits while the chat is busy.
  * With an AI key the chat first asks the provider for its models, and that can take a while. Then
  * it takes the words up, and they show as a new line. Or it refuses them, with a warning in its
- * settings.
+ * settings. What the visitor had typed and not sent yet goes back in the box afterwards.
  *
  * :param text: The words to send.
  * :return: A promise of true when the chat took the words up, or false when it did not.
@@ -235,6 +235,7 @@ async function sendToChat(text) {
   const [warning] = all("#ns-profile-hint");
   let older = null;
   let refused = false;
+  let typed = "";
   const watch = new MutationObserver(() => {
     refused = warning.classList.contains("warn");
   });
@@ -247,8 +248,8 @@ async function sendToChat(text) {
       } else if (input && send && !input.disabled && !send.disabled && !chatBusy()) {
         older = new Set(all("#ns-msgs .ns-msg.user"));
         if (warning) watch.observe(warning, { childList: true });
-        input.value = text;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
+        typed = input.value;
+        putInBox(input, text);
         send.click();
       }
       await aMoment();
@@ -256,7 +257,31 @@ async function sendToChat(text) {
     return false;
   } finally {
     watch.disconnect();
+    const [input] = all("#ns-input");
+    const back = input ? wordsToPutBack(typed, input.value, text) : "";
+    if (back) putInBox(input, back);
   }
+}
+
+/**
+ * The words that go back in the chat's box after the page has sent a request of its own through it.
+ *
+ * :param typed: What stood in the box before that.
+ * :param now: What stands in it now: nothing when the chat took the request up, the request itself
+ *     when the chat refused it, or something newer.
+ * :param request: The page's own words.
+ * :return: The words to put back, or "" to leave the box as it is.
+ */
+export function wordsToPutBack(typed, now, request) {
+  // A request that was refused before is still in the box. That is not something the visitor typed.
+  if (!typed.trim() || typed === request) return "";
+  return !now || now === request ? typed : "";
+}
+
+/** Put words in the chat's own box, as if they were typed there. */
+function putInBox(input, words) {
+  input.value = words;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 /**

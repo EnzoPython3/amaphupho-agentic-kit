@@ -135,7 +135,7 @@ test("the hero has one button, and a deeper reading is offered under a reading, 
     // Switched on: the page says plainly when a dream leaves it, and the policy lets it reach amaphupho only.
     assert.equal(ACCOUNT_BASE, "https://www.amaphupho.co.za");
     const words = visible(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
-    assert.match(words, /A deeper reading is the one time a dream leaves this page\. It goes to amaphupho\.co\.za under your own amaphupho account, and only after you press Send my dream\./);
+    assert.match(words, /Unless you add your own AI key, a deeper reading is the one time a dream leaves this page\. It goes to amaphupho\.co\.za under your own amaphupho account, and only after you press Send my dream\./);
     assert.match(words, /press Get a deeper reading under a reading in the chat\. You sign in with your amaphupho account and come straight back here\./);
     for (const file of ["public/_headers", "netlify.toml"]) {
       assert.match(read(file), /connect-src 'self' [^;]*https:\/\/www\.amaphupho\.co\.za;/, file);

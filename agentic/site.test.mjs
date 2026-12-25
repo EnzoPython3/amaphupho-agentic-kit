@@ -15,6 +15,7 @@ import {
   modelChoices,
   recordOfKept,
   wordsForBox,
+  wordsToPutBack,
   wordsToShow,
   SETUP_HEADING,
   MODEL_SITE,
@@ -184,14 +185,27 @@ test("the model drop-down lists only the models the runtime lists", () => {
   assert.doesNotMatch(script, /qwen|gpt-|claude-|gemini|llama/i);
 });
 
+test("words that were typed and not sent go back in the box after the page's own request", () => {
+  const request = "Please get me a deeper reading.";
+  const typed = "Last night there was also a house";
+  // The chat took the request up and emptied the box, or refused it and left it standing there.
+  assert.equal(wordsToPutBack(typed, "", request), typed);
+  assert.equal(wordsToPutBack(typed, request, request), typed);
+  // Never over anything newer.
+  assert.equal(wordsToPutBack(typed, "a new line", request), "");
+  assert.equal(wordsToPutBack(typed, `${request} and more`, request), "");
+  // Nothing was typed, or what stood there was the page's own request from a try that was refused.
+  for (const nothing of ["", "  ", request]) assert.equal(wordsToPutBack(nothing, "", request), "", nothing);
+});
+
 test("the line above the chat names the one time a dream leaves the page, only when that is switched on", () => {
   const plain = "Nothing you type in the chat or journal leaves this browser, except symbol names after you agree on a card.";
   assert.equal(modeLine("normal", false), plain);
   assert.equal(modeLine("normal", true), `${plain} A deeper reading is the one time a dream leaves this page.`);
   for (const kind of ["key", "nokey", "site"]) assert.equal(modeLine(kind, true), modeLine(kind, false), kind);
-  // The same sentence stands in the page's own privacy note.
+  // The page's own privacy note is read in every mode, so it also says when this is not so.
   for (const page of ["../public/index.html", "../public/agentic/index.html"]) {
-    assert.match(readFileSync(new URL(page, import.meta.url), "utf8"), /A deeper reading is the one time a dream leaves this page\./);
+    assert.match(readFileSync(new URL(page, import.meta.url), "utf8"), /Unless you add your own AI key, a deeper reading is the one time a dream leaves this page\./);
   }
 });
 
