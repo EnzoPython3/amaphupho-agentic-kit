@@ -18,10 +18,12 @@ import {
   forgetPass,
   forgetReturn,
   hasApprovedDream,
+  readingShown,
   returnPlace,
   signInAddress,
   takeApprovedDream,
   takeReturn,
+  waitsForReading,
 } from "../public/agentic/amaphupho-account.js";
 import { RETURN_WORDS, WAITING, finishReturn } from "../public/agentic/amaphupho-return.js";
 import { keptPath } from "../public/agentic/chat-keep.js";
@@ -32,6 +34,7 @@ const AMAPHUPHO = "https://www.amaphupho.co.za";
 const SITE = "https://agentic.amaphupho.co.za";
 const DREAM = "I stood in a river with my grandmother and the water was warm.";
 const PASS = "made-up-pass-for-tests-0123456789";
+const RETRY = "amaphupho.account.retry.v1";
 
 /** A tab: its own storage, a clock that can be moved, and a made-up amaphupho that answers. */
 function tab(answer = () => ({ status: 500, body: {} })) {
@@ -414,7 +417,11 @@ test("a dream is sent once, under the pass, and the reading comes back as writte
   assert.match(body.request_id, /^[\w-]{16,}$/);
   // The credit count follows what amaphupho said.
   assert.deepEqual(currentPass(page.over), { credits: 2 });
-  assert.equal(page.store.has("amaphupho.account.retry.v1"), false);
+  // The request is remembered until the page says that the reading is on it.
+  assert.equal(waitsForReading(DREAM, page.over), true);
+  readingShown(DREAM, page.over);
+  assert.equal(waitsForReading(DREAM, page.over), false);
+  assert.equal(page.store.has(RETRY), false);
 
   // Nothing is sent without a dream, with too long a dream, or without a sign-in.
   assert.deepEqual(await askDeeperReading("   ", page.over), { status: "no_dream", sent: false });
@@ -443,6 +450,26 @@ test("each answer from amaphupho becomes one plain outcome", async () => {
   for (const reply of [{ status: 500, body: {} }, { status: 200, body: {} }, { status: 200, body: { reading: "   " } }, { status: 200, body: { reading: 7 } }, { status: 200, body: { reading: "x".repeat(20001) } }, { status: 200, body: null }, "network down"]) {
     assert.deepEqual((await outcome(reply)).result, { status: "failed", sent: true }, JSON.stringify(reply).slice(0, 60));
   }
+  // A failure after amaphupho began to write comes as 200, with the status of it inside.
+  const inside = (httpStatus, more = {}) => outcome({ status: 200, body: { error: "made up", httpStatus, ...more } });
+  for (const code of [401, 403]) {
+    const { result, page } = await inside(code);
+    assert.deepEqual(result, { status: "expired", sent: true }, String(code));
+    assert.equal(currentPass(page.over), null, String(code));
+  }
+  const spent = await inside(402);
+  assert.deepEqual(spent.result, { status: "no_credits", sent: true, creditsLeft: 0 });
+  assert.deepEqual(currentPass(spent.page.over), { credits: 0 });
+  assert.equal((await inside(413)).result.status, "too_long");
+  assert.equal((await inside(429)).result.status, "busy");
+  for (const code of [200, 409, 500, 502, 504, "401", 401.5, null, [401]]) {
+    const { result, page } = await inside(code);
+    assert.deepEqual(result, { status: "failed", sent: true }, JSON.stringify(code));
+    assert.deepEqual(currentPass(page.over), { credits: 3 }, "the sign-in stays");
+  }
+  // A reading that came is a reading, whatever else the answer holds. A real error is not read twice.
+  assert.equal((await inside(401, { reading: "A reading.", credits_left: 1 })).result.status, "shown");
+  assert.equal((await outcome({ status: 500, body: { httpStatus: 401 } })).result.status, "failed");
   // An odd credit count is left out, not shown.
   const odd = await outcome({ status: 200, body: { reading: "A reading.", credits_left: "lots" } });
   assert.deepEqual(odd.result, { status: "shown", sent: true, reading: "A reading.", creditsLeft: null });
@@ -459,14 +486,127 @@ test("a dream that did not come back is asked for again as the same request", as
   const ids = page.sent.map((call) => call.body.request_id);
   assert.equal(new Set(ids).size, 1, "three tries, one request id, so one credit at most");
 
-  // Once it has come back, the next sending is a new request, even with the same words.
+  // It came, but it could not be shown: a page that waited too long, for example. Still the same request.
   await askDeeperReading(DREAM, page.over);
-  assert.notEqual(page.sent[3].body.request_id, ids[0]);
+  assert.equal(page.sent[3].body.request_id, ids[0]);
+  // Once it is on the page, the next sending is a new request, even with the same words.
+  readingShown(DREAM, page.over);
+  await askDeeperReading(DREAM, page.over);
+  assert.notEqual(page.sent[4].body.request_id, ids[0]);
   // Other words are another request.
   fail = true;
-  await askDeeperReading(DREAM, page.over);
   await askDeeperReading(`${DREAM} And a snake.`, page.over);
   assert.notEqual(page.sent[5].body.request_id, page.sent[4].body.request_id);
+});
+
+/** Send the dream, get this answer, and send it once more, after a new sign-in where one is needed. */
+async function twice(first) {
+  const page = tab((call, nth) => (nth === 1 ? "network down" : nth === 2 ? first : { status: 200, body: { reading: "A reading.", credits_left: 2 } }));
+  await signIn(page);
+  await askDeeperReading(DREAM, page.over);
+  await askDeeperReading(DREAM, page.over);
+  if (!currentPass(page.over)) await signIn(page);
+  assert.equal((await askDeeperReading(DREAM, page.over)).status, "shown");
+  return page.sent.map((call) => call.body.request_id);
+}
+
+test("only a request that amaphupho cannot take is made anew", async () => {
+  const says = (status) => [{ status, body: { error: "made up" } }, { status: 200, body: { error: "made up", httpStatus: status } }];
+  // The first try was lost. Its reading may be written and paid, so whatever comes next, it stays the same request.
+  const same = [401, 402, 403, 429, 500, 502, 503, 504].flatMap(says);
+  for (const answer of [...same, "network down", { status: 200, body: null }, { status: 200, body: {} }]) {
+    const ids = await twice(answer);
+    assert.equal(new Set(ids).size, 1, JSON.stringify(answer));
+  }
+  // A request that is refused for what it holds would be refused for ever.
+  for (const answer of [400, 409, 413].flatMap(says)) {
+    const ids = await twice(answer);
+    assert.equal(ids[0], ids[1], JSON.stringify(answer));
+    assert.notEqual(ids[1], ids[2], JSON.stringify(answer));
+  }
+});
+
+test("a dream without its reading is remembered beside the others, in this tab only", async () => {
+  const page = tab(() => "network down");
+  await signIn(page);
+  const first = "I dreamed of a river.";
+  const others = ["I dreamed of a house.", "I dreamed of cattle.", "I dreamed of a snake.", "I dreamed of rain."];
+  for (const dream of [first, ...others]) await askDeeperReading(dream, page.over);
+  await askDeeperReading(first, page.over);
+  const ids = page.sent.map((call) => call.body.request_id);
+  assert.equal(new Set(ids).size, 5, "five dreams, five requests");
+  assert.equal(ids[5], ids[0], "the first one is still the same request");
+  for (const dream of [first, ...others]) assert.equal(waitsForReading(dream, page.over), true, dream);
+  // One reading shows: only its own request is done.
+  readingShown(others[0], page.over);
+  assert.deepEqual([first, ...others].map((dream) => waitsForReading(dream, page.over)), [true, false, true, true, true]);
+  // Only the exact words that were sent count, because amaphupho compares them too.
+  for (const other of ["i dreamed of a river.", "I dreamed of a river", "I dreamed", "", null, undefined]) assert.equal(waitsForReading(other, page.over), false, String(other));
+  readingShown("", page.over);
+  readingShown(undefined, page.over);
+  assert.equal(waitsForReading(first, page.over), true);
+
+  // The list is short: the one that was sent the longest ago goes first.
+  for (const dream of ["one", "two", "three"]) await askDeeperReading(dream, page.over);
+  assert.deepEqual(JSON.parse(page.store.get(RETRY)).map((one) => one.dream), ["three", "two", "one", first, others[3]]);
+  // Signing out leaves none of the words behind.
+  forgetPass(page.over);
+  assert.equal(waitsForReading(first, page.over), false);
+  assert.equal(page.store.size, 0);
+});
+
+test("a dream that is tried again and again stands in the list once", async () => {
+  const page = tab(() => "network down");
+  await signIn(page);
+  const first = "I dreamed of a river.";
+  await askDeeperReading(first, page.over);
+  for (let nth = 0; nth < 5; nth += 1) await askDeeperReading(DREAM, page.over);
+  assert.deepEqual(JSON.parse(page.store.get(RETRY)).map((one) => one.dream), [DREAM, first]);
+  // So it did not push the other one out.
+  await askDeeperReading(first, page.over);
+  assert.equal(page.sent[6].body.request_id, page.sent[0].body.request_id);
+});
+
+test("what the tab holds for a second try is used only when it is whole", async () => {
+  for (const odd of ["not json", "5", "null", JSON.stringify("text"), JSON.stringify({ dream: DREAM, id: "an-older-shape-0123" }), JSON.stringify([null, 5, "text", { dream: DREAM }, { id: "no-dream-0123456789" }, { dream: DREAM, id: 7 }])]) {
+    const page = tab(() => ({ status: 200, body: { reading: "A reading.", credits_left: 2 } }));
+    await signIn(page);
+    page.store.set(RETRY, odd);
+    assert.equal(waitsForReading(DREAM, page.over), false, odd);
+    assert.equal((await askDeeperReading(DREAM, page.over)).status, "shown", odd);
+    assert.match(page.sent[0].body.request_id, /^[0-9a-f-]{36}$/, odd);
+    readingShown(DREAM, page.over);
+    assert.equal(page.store.has(RETRY), false, odd);
+  }
+  // A browser that blocks storage: the dream can still be sent, and nothing breaks.
+  const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => { throw new Error("blocked"); } };
+  assert.equal(waitsForReading(DREAM, { storage: blocked }), false);
+  assert.equal(waitsForReading(DREAM, { storage: null }), false);
+  readingShown(DREAM, { storage: blocked });
+  readingShown(DREAM, { storage: null });
+});
+
+test("the page stops waiting while the chat can still show what became of the dream", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const page = tab();
+  await signIn(page);
+  page.over.fetch = (url, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")));
+  });
+  let result = null;
+  const asked = askDeeperReading(DREAM, page.over).then((answer) => {
+    result = answer;
+  });
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+  // It waits for 60 seconds. The chat gives a whole message 90.
+  t.mock.timers.tick(60 * 1000 - 1);
+  await settled();
+  assert.equal(result, null, "a slow reading is waited for");
+  t.mock.timers.tick(1);
+  await settled();
+  assert.deepEqual(result, { status: "failed", sent: true });
+  await asked;
+  assert.equal(waitsForReading(DREAM, page.over), true);
 });
 
 test("one yes sends one dream", () => {

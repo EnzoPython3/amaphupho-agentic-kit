@@ -37,8 +37,12 @@ const KEYS = {
 const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 // However long amaphupho says a pass lasts, this page drops it after an hour.
 const LONGEST_PASS_MS = 60 * 60 * 1000;
-const READING_WAIT_MS = 120 * 1000;
+// amaphupho gives up sooner than this. The chat gives a whole message 90 seconds, and a reading
+// that comes after them is not shown.
+const READING_WAIT_MS = 60 * 1000;
 const LONGEST_READING = 20000;
+// How many dreams without an answer this tab remembers.
+const MOST_TRIES = 5;
 
 function tabStorage() {
   try {
@@ -261,7 +265,7 @@ export function currentPass(over) {
   return pass ? { credits: Number.isInteger(pass.credits) ? pass.credits : null } : null;
 }
 
-/** Sign out on this page: forget the pass and anything kept for a retry. */
+/** Sign out on this page: forget the pass and every dream kept for a second try. */
 export function forgetPass(over) {
   const env = world(over);
   drop(env, KEYS.pass);
@@ -309,12 +313,49 @@ function newId(env) {
   return typeof env.crypto?.randomUUID === "function" ? env.crypto.randomUUID() : randomText(env, 16);
 }
 
+/** The dreams that were sent and whose reading has not shown on the page, newest first. */
+function readTries(env) {
+  const tries = read(env, KEYS.retry);
+  return Array.isArray(tries) ? tries.filter((one) => typeof one?.dream === "string" && typeof one.id === "string") : [];
+}
+
+/** Forget one of them, by the words that were sent. Sending these words is then a new request. */
+function dropTry(env, words) {
+  const tries = readTries(env).filter((one) => one.dream !== words);
+  if (tries.length) write(env, KEYS.retry, tries);
+  else drop(env, KEYS.retry);
+}
+
+/**
+ * Say whether a dream was sent from this tab and its reading has not shown on the page. Sending
+ * exactly these words again is then the same request.
+ *
+ * :param words: The words as they were sent.
+ * :param over: For tests: other values for the outside world.
+ * :return: true when the request still waits for its reading.
+ */
+export function waitsForReading(words, over) {
+  return readTries(world(over)).some((one) => one.dream === words);
+}
+
+/**
+ * The page calls this when a reading is on the page, not when it arrives: a reading that came
+ * and could not be shown is asked for again as the same request.
+ *
+ * :param words: The words that were sent for it.
+ * :param over: For tests: other values for the outside world.
+ */
+export function readingShown(words, over) {
+  dropTry(world(over), words);
+}
+
 /**
  * Send one dream to amaphupho under the visitor's account and bring back the reading. Call it
  * only with words the visitor has just agreed to send.
  *
- * A dream that did not come back is sent again under the same request id, so amaphupho can
- * tell it is the same request and does not take a second credit.
+ * Until its reading is on the page, the same dream is sent again under the same request id, also
+ * after a new sign-in or another dream in between. So amaphupho can tell that it is the same
+ * request and does not take a second credit.
  *
  * :param dream: The words to send.
  * :param over: For tests: other values for the outside world, and { signal } to stop early.
@@ -331,9 +372,9 @@ export async function askDeeperReading(dream, over) {
   const pass = readPass(env);
   if (!pass || !env.fetch) return { status: "needs_sign_in", sent: false };
 
-  const before = read(env, KEYS.retry);
-  const requestId = before && before.dream === words && typeof before.id === "string" ? before.id : newId(env);
-  write(env, KEYS.retry, { dream: words, id: requestId });
+  const tries = readTries(env);
+  const requestId = tries.find((one) => one.dream === words)?.id || newId(env);
+  write(env, KEYS.retry, [{ dream: words, id: requestId }, ...tries.filter((one) => one.dream !== words)].slice(0, MOST_TRIES));
 
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), READING_WAIT_MS);
@@ -358,25 +399,25 @@ export async function askDeeperReading(dream, over) {
     clearTimeout(timer);
   }
 
-  if (response.status === 401 || response.status === 403) {
+  const reading = typeof data?.reading === "string" ? data.reading.trim() : "";
+  // Once amaphupho has begun to write it always answers 200. Without a reading, the answer then
+  // holds the status of what went wrong.
+  const status = response.ok && !reading && Number.isInteger(data?.httpStatus) ? data.httpStatus : response.status;
+  // This request itself cannot be taken, now or later: another try needs a new one. After any other
+  // answer it stays the same request, because an earlier try may have been written and paid.
+  if (status === 400 || status === 409 || status === 413) dropTry(env, words);
+  if (status === 401 || status === 403) {
     drop(env, KEYS.pass);
-    drop(env, KEYS.retry);
     return { status: "expired", sent: true };
   }
-  if (response.status === 402) {
-    drop(env, KEYS.retry);
+  if (status === 402) {
     write(env, KEYS.pass, { ...pass, credits: 0 });
     return { status: "no_credits", sent: true, creditsLeft: 0 };
   }
-  if (response.status === 413) {
-    drop(env, KEYS.retry);
-    return { status: "too_long", sent: true };
-  }
-  if (response.status === 429) return { status: "busy", sent: true };
-  const reading = typeof data?.reading === "string" ? data.reading.trim() : "";
+  if (status === 413) return { status: "too_long", sent: true };
+  if (status === 429) return { status: "busy", sent: true };
   if (!response.ok || !reading || reading.length > LONGEST_READING) return { status: "failed", sent: true };
 
-  drop(env, KEYS.retry);
   const creditsLeft = Number.isInteger(data.credits_left) && data.credits_left >= 0 ? data.credits_left : null;
   write(env, KEYS.pass, { ...pass, credits: creditsLeft });
   return { status: "shown", sent: true, reading, creditsLeft };

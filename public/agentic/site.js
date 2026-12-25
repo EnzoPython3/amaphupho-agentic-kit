@@ -2,7 +2,7 @@
 // Boots the assistant on this page. Other sites load bridge/action-bridge.html.
 // The runtime folder is copied by scripts/fetch-runtime.mjs and is not edited here.
 
-import { MAX_DREAM, approveDream, currentPass, deeperReadingOpen, forgetPass, hasApprovedDream, signInAddress, takeApprovedDream, takeReturn } from "./amaphupho-account.js";
+import { MAX_DREAM, approveDream, currentPass, deeperReadingOpen, forgetPass, hasApprovedDream, readingShown, signInAddress, takeApprovedDream, takeReturn, waitsForReading } from "./amaphupho-account.js";
 import { dropKeptChat, historyFrom, keepChat, takeKeptChat, visibleReply } from "./chat-keep.js";
 import { DEEPER_REQUEST, READING_HEADING, SAVE_BUTTON, installNormalMode, lastDream, mayAskDictionary, readingOnly, rememberWords, savedLine, splitShownReading, takeShown, titleFor } from "./normal-mode.js";
 import { drawReading, sameLetters } from "./reading-view.js";
@@ -160,10 +160,12 @@ async function askForDeeperReading(dream, news = "") {
     for (const box of document.querySelectorAll("dialog.confirm-dialog[open]")) box.close();
     const opened = String(dream || "").trim();
     if (opened) desk.lastAsked = opened;
-    const answer = await deeperReadingBox(dream, currentPass(), news);
+    const answer = await deeperReadingBox(wordsToShow(opened, desk.sendings, waitsForReading), currentPass(), news);
     if (answer.choice === "send") {
-      // The visitor may have changed the words in the box. The journal keeps the words it opened with.
-      desk.sendings.unshift({ sent: answer.dream, words: opened || answer.dream });
+      // The visitor may have changed the words in the box. The journal keeps the words of the dream
+      // it was opened for. For a dream typed in an empty box, those are the words that were sent.
+      desk.lastAsked = opened || answer.dream;
+      desk.sendings.unshift({ sent: answer.dream, words: desk.lastAsked });
       desk.sendings.splice(MOST_SENDINGS);
       // The sign-in may have ended while the box was open: the action then says so, and nothing is sent.
       approveDream(answer.dream);
@@ -408,7 +410,10 @@ function takeRecord(shown) {
   while (at >= 0 && !sameReply(desk.waiting[at].full, shown)) at -= 1;
   if (at < 0) return null;
   const record = desk.waiting.splice(0, at + 1).pop();
-  return record.kind === "deeper" ? { ...record, words: wordsBehind(record.text) } : record;
+  if (record.kind !== "deeper") return record;
+  // The reading is on the page. Sending the same words after this is a new request.
+  readingShown(wordsSentFor(record.text));
+  return { ...record, words: wordsBehind(record.text) };
 }
 
 /**
@@ -467,6 +472,21 @@ function keepReading(button) {
  */
 export function wordsForBox(record, lastAsked, lastTold) {
   return (record?.kind === "short" && record.words) || lastAsked || lastTold || "";
+}
+
+/**
+ * The words the box shows. When the last sending for this dream brought no reading, they are the
+ * words as they were sent, also when the visitor had changed them in the box. The same words are
+ * the same request, so a second try does not take a second credit.
+ *
+ * :param opened: The words of the dream the box is opened for.
+ * :param sendings: What was sent for a deeper reading, newest first: { sent, words }.
+ * :param waits: Says of words that were sent whether their reading has not shown yet.
+ * :return: The words to show.
+ */
+export function wordsToShow(opened, sendings, waits) {
+  const last = sendings.find((one) => sameWords(one.words, opened));
+  return last && waits(last.sent) ? last.sent : opened;
 }
 
 /**

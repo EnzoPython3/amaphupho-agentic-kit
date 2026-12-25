@@ -15,6 +15,7 @@ import {
   modelChoices,
   recordOfKept,
   wordsForBox,
+  wordsToShow,
   SETUP_HEADING,
   MODEL_SITE,
   MODEL_OTHER,
@@ -203,6 +204,26 @@ test("the box for a deeper reading opens with the words of the reading its butto
   assert.equal(wordsForBox(undefined, "", "the newest dream"), "the newest dream");
   assert.equal(wordsForBox({ kind: "short", words: "" }, "", ""), "");
   assert.equal(wordsForBox(null, "", undefined), "");
+});
+
+test("a second try shows the words as they were sent, for that dream only", () => {
+  const told = "I dreamed of a river.";
+  const changed = "I dreamed of a wide brown river.";
+  const other = "I dreamed of cattle.";
+  const waiting = (...words) => (sent) => words.includes(sent);
+  const sendings = [{ sent: other, words: other }, { sent: changed, words: told }];
+  // The answer for the changed words never came: they come back, whichever button was pressed.
+  assert.equal(wordsToShow(told, sendings, waiting(changed)), changed);
+  assert.equal(wordsToShow("i dreamed of  a river", sendings, waiting(changed)), changed, "the same dream, typed a little differently");
+  // Its reading is on the page, or the words were forgotten: the dream as it was told.
+  assert.equal(wordsToShow(told, sendings, waiting()), told);
+  // Another dream never opens with these words.
+  assert.equal(wordsToShow("I dreamed of a house.", sendings, waiting(changed, other)), "I dreamed of a house.");
+  assert.equal(wordsToShow(other, sendings, waiting(changed)), other);
+  assert.equal(wordsToShow("", sendings, waiting(changed, other)), "");
+  // Only the last sending for a dream counts: a later one with other words did bring its reading.
+  assert.equal(wordsToShow(told, [{ sent: "I dreamed of a river and a boat.", words: told }, ...sendings], waiting(changed)), told);
+  assert.equal(wordsToShow(told, [], waiting(changed)), told);
 });
 
 test("a reply that was kept for the sign-in gets its record back only when it is that kind of reading", () => {
