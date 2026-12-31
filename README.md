@@ -12,8 +12,9 @@ The browser runtime is published upstream, under Apache-2.0, at [cognizant-ai-la
 
 The app site opens on the dream assistant. The visitor types a dream, or a few symbols, and gets a short sourced reading.
 
-- An explicit consent card appears before the assistant contacts the dream symbol dictionary, which is a second site. The card appears every time: the page does not keep an earlier yes, and it hides the runtime's "Always allow" button.
-- Only symbol names, never the raw dream, go to the dictionary. The page checks this in code before the card appears.
+- An explicit consent card appears before the assistant contacts the dream symbol dictionary or the art collection. Both are separate sites. The card appears every time: the page does not keep an earlier yes, and it hides the runtime's "Always allow" button.
+- Only symbol names, never the raw dream, go to either of them. The page checks this in code before the card appears.
+- Under a reading of snakes, water, ancestors, cattle or river, a button shows artworks with those symbols. They come from the Chicago Open Collection, the "Collection Node: Art Institute of Chicago (unofficial)" in the Open Docent entry by Aleksandar Dimitrov. Another team runs that site. The reply gives titles, artists, dates and links to the museum's own pages, and says that artworks are not meanings.
 - The private journal is optional. It is an open section directly below the assistant. It stays in the visitor's browser (`localStorage`). Saving a note asks for nothing and sends nothing. A Save to my journal button under a reading keeps the visitor's words and that reading in one note, and a deeper reading of the same dream is added to the same note. A reading that is kept is never replaced: a second, different one gets a note of its own. The assistant's journal actions never return a kept reading, so an AI model that is connected with a key does not get it from the journal.
 - The page also has an optional email box for news, in the Support and updates section. It is a plain form (`public/index.html`, `public/agentic/index.html`) with no script. It posts to a small sign-up saver (`cloudflare/updates/`), which keeps the address and the date in a private store in the site owner's Cloudflare account and sends the visitor to the thanks page. The saver sets no cookie and keeps no log. It sits inside `data-nsdeploy-ignore`, so the assistant is given no tool for it, and it is separate from the chat and the journal. Nothing typed in the chat or journal goes with it.
 - A deeper reading uses the visitor's own amaphupho account and credits, and stays on this site. Each symbol reading in the chat ends with a Get a deeper reading button. The visitor signs up or signs in on amaphupho.co.za and comes straight back. If they leave the return page before the sign-in is finished, the chat says so and offers it again. Signed in, the page shows the dream, says it uses 1 credit, and sends it only on Send my dream. While amaphupho writes, short tips take turns in the chat (`public/agentic/waiting-tips.js`); they are the same for everyone. Something typed in that time is not sent to amaphupho: the reading still comes, and a line under it says that the typed words have no answer yet. The reading is written by amaphupho and shown in this chat word for word; the visitor's AI model does not rewrite it. The page only lays it out (`public/agentic/reading-view.js`): the sources become a list, a mark such as [1] becomes a small raised link to its source, and `https` addresses become links that open in a new tab. Two things are left as the chat's own drawing code has them: `[1](2004)` is read as a link, and an address with two `*` in it is cut. Unless the visitor adds their own AI key, a deeper reading is the one time a dream leaves the page. The recent chat is kept in the tab while the visitor signs in, and put back once when they return.
@@ -27,11 +28,11 @@ The dictionary peer is a second origin. It answers with sourced readings for six
 
 | Agent | Talks to | Tools |
 | --- | --- | --- |
-| `amaphupho_assistant` (front agent) | the visitor | `journal_keeper`, the dictionary peer, and `website_ask_amaphupho_for_deeper_reading` |
+| `amaphupho_assistant` (front agent) | the visitor | `journal_keeper`, the dictionary peer, the art collection peer, and `website_ask_amaphupho_for_deeper_reading` |
 | `journal_keeper` | the assistant only | `website_list_journal_entries`, `website_save_journal_note`, `website_dream_patterns` |
 
 - The assistant has no journal tool. It asks `journal_keeper`, and `journal_keeper` cannot call another site.
-- The assistant sends the dictionary a comma-separated list of symbol names, at most eight. `public/agentic/site.js` refuses any other request before the consent card, so nothing is sent.
+- The assistant sends the dictionary or the art collection a comma-separated list of symbol names, at most eight. `public/agentic/site.js` refuses any other request before the consent card, so nothing is sent.
 - Private context (`sly_data`) is shared with nobody: the allow list is empty.
 - `ask_amaphupho_for_deeper_reading` is the only action marked `irreversible`. The page shows its own box before it runs, and one yes covers one sending of the exact words shown. `public/agentic/amaphupho-account.js` holds the account link: a sign-in redirect with a one-time secret pair (PKCE), a short-lived pass kept in `sessionStorage` only, and no cookies. A dream that was sent is remembered there too, with the id of its request, until its reading is on the page: trying again with the same words is then the same request, also after a new sign-in, and takes no second credit. At most five dreams are remembered, also after New chat. They are dropped on sign-out and when the tab closes, and one that amaphupho cannot take (400, 409 or 413) is dropped at once. `public/agentic/chat-keep.js` keeps the recent chat in `sessionStorage` for that trip only: what the visitor typed and the replies, for 30 minutes at most. It is dropped when it is put back, on sign-out and when the tab closes. `ACCOUNT_BASE` is the one switch: empty means off, and the action then sends nothing.
 
@@ -41,10 +42,11 @@ With no key, the starter kit's runtime answers with a demo that calls every tool
 
 - It reads the visitor's last message and picks at most one tool.
 - It finds the symbol names in the message and gives the dictionary those names only.
+- It answers for the art collection's own agent too, which runs in this page: it searches for the symbol names only, treats what comes back as data, and shows a link only when it is a page on `www.artic.edu/artworks/`.
 - It saves a note only when asked, and asks for a deeper reading only when asked. A request must open a sentence the way a request does, such as "save this: ..." or "can I have a deeper reading?". A dream that only holds words such as "save it" or "deeper" is read as a dream. `agentic/normal-mode.test.mjs` lists the sentences that are checked.
 - It writes a plain reply. No AI model is used, so nothing typed goes to an AI provider.
 
-With a key, the visitor's AI model writes the replies, and what the visitor types goes to that provider. One step still runs here: a request to the dictionary is cut down to the symbol names in it. The key is saved in the visitor's browser and goes only to the AI provider they pick.
+With a key, the visitor's AI model writes the replies, and what the visitor types goes to that provider. One step still runs here: a request to the dictionary or the art collection is cut down to the symbol names in it. The key is saved in the visitor's browser and goes only to the AI provider they pick.
 
 ## How the pieces fit
 

@@ -7,7 +7,7 @@
 // symbol dictionary symbol names only, and writes a plain reply. No AI model is used.
 //
 // With a key the AI model writes the replies. Two things still happen here: a request to the
-// dictionary is cut down to the symbol names in it before anything leaves the page, and a
+// dictionary or the art collection is cut down to the symbol names in it before anything leaves the page, and a
 // deeper reading from amaphupho is shown word for word by this file, not by the AI model.
 //
 // The runtime files are not changed. installNormalMode wraps one method of its model client.
@@ -18,11 +18,14 @@ import { checkSymbolNames } from "./symbol-names-gate/symbol-names-gate.js";
 
 export const KEEPER = "journal_keeper";
 export const DICTIONARY = "dream_symbol_lexicon";
+/** The partner that holds art: another team's website, asked with symbol names only. */
+export const COLLECTION = "aic_collection";
 export const HANDOFF = "website_ask_amaphupho_for_deeper_reading";
 export const LIST = "website_list_journal_entries";
 export const SAVE = "website_save_journal_note";
 export const PATTERNS = "website_dream_patterns";
 export const LOOKUP = "website_lookup_symbols";
+export const SEARCH_ART = "website_search_collection";
 
 /** The address the runtime gives its model client when no key is set. */
 export const NO_KEY_ROUTER = "browser://mock";
@@ -43,6 +46,16 @@ export const DEEPER_BUTTON = "[Get a deeper reading](https://agentic.amaphupho.c
 // private journal on this page. It is a link the page turns into a real button. Nothing is
 // sent by the press.
 export const SAVE_BUTTON = "[Save to my journal](https://agentic.amaphupho.co.za/#save-to-journal)";
+// Under a reading there is a button for artworks too. Its address ends in the symbol names. The
+// page catches the press and puts the line below in the chat; a card asks before anything is sent.
+const ART_ADDRESS = "https://agentic.amaphupho.co.za/#see-in-art-";
+const ART_LINE = /^Show me art with: ([a-z, ]{1,200})\.$/;
+// The symbols this collection has a fitting artwork for. It has none for "house".
+const IN_ART = ["snakes", "water", "ancestors", "cattle", "river"];
+const ART_SITE = "[Chicago Open Collection](https://open-docent-aic.open-docent.workers.dev/)";
+const ART_PAGE = /^https:\/\/www\.artic\.edu\/artworks\/\d{1,12}$/;
+/** How every reply with artworks closes. */
+export const NOT_MEANINGS = "These are artworks, not meanings. They do not say what your dream means.";
 /** How every short reading closes. */
 export const FOR_REFLECTION = "These short notes are for reflection, not prediction.";
 /** The words the page types into the chat after the visitor presses "Send my dream". */
@@ -179,6 +192,7 @@ export function roleOf(tools) {
   if (names.includes(KEEPER)) return "front";
   if (names.includes(SAVE)) return "keeper";
   if (names.includes(LOOKUP)) return "reader";
+  if (names.includes(SEARCH_ART)) return "curator";
   return null;
 }
 
@@ -239,11 +253,15 @@ function thisTurn(messages) {
 
 let callCount = 0;
 
-function call(name, args) {
+function toolCall(name, args) {
   callCount += 1;
+  return { id: `call_${name}_${callCount}`, type: "function", function: { name, arguments: JSON.stringify(args) } };
+}
+
+function call(name, ...each) {
   return {
     content: "",
-    toolCalls: [{ id: `call_${name}_${callCount}`, type: "function", function: { name, arguments: JSON.stringify(args) } }],
+    toolCalls: each.map((args) => toolCall(name, args)),
     finishReason: "tool_calls",
     usage: null,
     model: MODEL,
@@ -336,6 +354,45 @@ export function namesIn(text) {
   const found = extractSymbols(text).slice(0, MAX_NAMES);
   const checked = checkSymbolNames(found.join(", "), { allowed: SYMBOL_IDS, max: MAX_NAMES });
   return checked.ok ? checked.symbols : [];
+}
+
+/** The symbol names in a text that the art collection has a fitting artwork for. */
+function artNamesIn(text) {
+  return namesIn(text).filter((name) => IN_ART.includes(name));
+}
+
+/**
+ * The button for artworks under a reading.
+ *
+ * :param names: The symbol names the reading is about.
+ * :return: The button in markdown, or "" when the collection has nothing fitting for them.
+ */
+export function artButton(names) {
+  const listed = names.filter((name) => IN_ART.includes(name));
+  if (!listed.length) return "";
+  return `[See ${listed.length === 1 ? "this symbol" : "these symbols"} in art](${ART_ADDRESS}${listed.join("-")})`;
+}
+
+/**
+ * The line the page puts in the chat when the button for artworks is pressed.
+ *
+ * :param address: The address of the button.
+ * :return: Such as "Show me art with: river, snakes.", or "" when it names no symbol.
+ */
+export function artRequest(address) {
+  const names = artNamesIn(String(address ?? "").split("#see-in-art-")[1] || "");
+  return names.length ? `Show me art with: ${names.join(", ")}.` : "";
+}
+
+/** The symbol names in the page's own line for artworks, or an empty list for any other line. */
+function artAsked(text) {
+  const match = ART_LINE.exec(text);
+  return match && onlyNames(match[1]) ? artNamesIn(match[1]) : [];
+}
+
+/** True for the page's own line that asks for artworks. It is not a dream. */
+export function isArtRequest(text) {
+  return artAsked(String(text ?? "").trim()).length > 0;
 }
 
 /** True when the visitor typed only symbol names, not a sentence. */
@@ -440,7 +497,7 @@ function trailingSaveAsk(text) {
 }
 
 function isRequest(text, nested = false) {
-  return Boolean(leadingSave(text, nested)) || wantsDeeper(text) || wantsPatterns(text) || wantsList(text)
+  return isArtRequest(text) || Boolean(leadingSave(text, nested)) || wantsDeeper(text) || wantsPatterns(text) || wantsList(text)
     || GREETING.test(text.slice(0, LONGEST_REQUEST)) || Boolean(!nested && trailingSaveAsk(text));
 }
 
@@ -495,7 +552,7 @@ function help(greeting) {
   return `I can give a short reading for these symbols: ${names}.\n\nI did not find one of them in what you wrote, so nothing was sent anywhere. Tell me a dream or a few symbols that include one of them.\n\n${can}`;
 }
 
-function dictionaryAnswer(turn, result, open) {
+function dictionaryAnswer(turn, result, open, art) {
   const sentCall = turn.calls.find((made) => made?.function?.name === DICTIONARY);
   const sent = namesIn(parse(sentCall?.function?.arguments || "")?.request || "");
   const names = sent.length ? sent : namesIn(turn.said);
@@ -522,8 +579,26 @@ function dictionaryAnswer(turn, result, open) {
     `Only the ${names.length === 1 ? "name" : "names"} ${listed} ${names.length === 1 ? "was" : "were"} given to the dictionary, after you agreed.${stayed}`,
     FOR_REFLECTION,
     SAVE_BUTTON,
+    ...(art ? [artButton(names)].filter(Boolean) : []),
     ...(open ? [DEEPER_NOTE, DEEPER_BUTTON] : []),
   ].join("\n\n");
+}
+
+/** The reply after the art collection was asked. Its words are shown as they were put together by planCurator. */
+function collectionAnswer(turn, result) {
+  const asked = turn.calls.find((made) => made?.function?.name === COLLECTION);
+  const names = namesIn(str(parse(asked?.function?.arguments || "")?.request));
+  const none = unanswered(result.content);
+  if (none === "declined") return "You said no, so nothing was sent to the art collection. Press the button under the reading if you change your mind.";
+  const text = none ? "" : fitToShow(answerText(result.content));
+  if (!text) return "The art collection could not be reached just now, so there are no artworks to show. Your reading is still above. Please try again in a moment.";
+  const found = text.startsWith("- ");
+  return [
+    found ? `Art with ${joinWords(names.map((name) => `**${name}**`))}, from the ${ART_SITE}. That is another team's website, and it is not run by the museum.` : "",
+    text,
+    `Only the ${names.length === 1 ? "name" : "names"} ${names.join(", ")} ${names.length === 1 ? "was" : "were"} given to the art collection, after you agreed.`,
+    found ? NOT_MEANINGS : "",
+  ].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -570,7 +645,7 @@ function wordsFor(turn, names) {
  * :return: The reading alone.
  */
 export function readingOnly(reply) {
-  return String(reply ?? "").split("\n\n").filter((part) => ![SAVE_BUTTON, DEEPER_NOTE, DEEPER_BUTTON].includes(part.trim())).join("\n\n").trim();
+  return String(reply ?? "").split("\n\n").filter((part) => ![SAVE_BUTTON, DEEPER_NOTE, DEEPER_BUTTON].includes(part.trim()) && !part.includes(`](${ART_ADDRESS}`)).join("\n\n").trim();
 }
 
 const CREDITS_LINE = /\n\nCredits left on your amaphupho account: \d+\.$/;
@@ -642,16 +717,25 @@ function handoffAnswer(result, open) {
   }
 }
 
+/** The step after the page's own line for artworks: names only, and the card asks first. */
+function planArt(names, offered) {
+  if (offered.includes(COLLECTION)) return call(COLLECTION, { request: names.join(", ") });
+  return say("The art collection is not available on this page just now, so nothing was sent.");
+}
+
 function planFront(turn, tools, open) {
   const offered = toolNames(tools);
   const result = toAnswer(turn.results);
   if (result) {
-    if (result.name === DICTIONARY) return say(dictionaryAnswer(turn, result, open));
+    if (result.name === DICTIONARY) return say(dictionaryAnswer(turn, result, open, offered.includes(COLLECTION)));
+    if (result.name === COLLECTION) return say(collectionAnswer(turn, result));
     if (result.name === HANDOFF) return say(handoffAnswer(result, open));
     return say(keeperRelay(result));
   }
   rememberDream(turn);
   const said = turn.said;
+  const art = artAsked(said);
+  if (art.length) return planArt(art, offered);
   const save = (asked) => {
     const words = asked.words || lastTold(turn.heard);
     if (!words) return say("Tell me the words you would like to keep. For example: **save this: I dreamed of a river beside the house.**");
@@ -803,6 +887,45 @@ function planReader(turn) {
   return call(LOOKUP, { symbols: names.join(", ") });
 }
 
+/** Words from the art collection as one plain line: no markup, no long dashes, not too long. */
+function plainWords(value, max) {
+  return clip(str(value).replace(/[\u2010-\u2015]/g, "-").replace(/[^\p{L}\p{M}\p{N}\s.,;:'"\u2019&?!/()-]/gu, " "), max);
+}
+
+/** The artworks fit to show: a title, and the museum's own page for it. Each is shown once. */
+function artworksIn(results) {
+  const seen = new Set();
+  const lines = [];
+  for (const { content } of results) {
+    const { status, result: data } = unanswered(content) ? {} : receiptOf(content);
+    for (const row of status === "succeeded" && Array.isArray(data?.results) ? data.results : []) {
+      const title = plainWords(row?.title, 120);
+      const page = str(row?.source_url);
+      if (!title || !ART_PAGE.test(page) || seen.has(page)) continue;
+      seen.add(page);
+      const by = [plainWords(row.artist, 80), plainWords(row.date, 60)].filter(Boolean).join(", ");
+      lines.push(`- [${title}](${page})${by ? `, ${by}` : ""}`);
+    }
+  }
+  return lines;
+}
+
+/**
+ * One step for the art collection's own agent, which runs in this page. One name gives up to
+ * three artworks; several names give one each. What comes back is treated as data.
+ */
+function planCurator(turn) {
+  if (turn.results.length) {
+    const lines = artworksIn(turn.results).slice(0, IN_ART.length);
+    if (lines.length) return say(lines.join("\n"));
+    const answered = turn.results.some((result) => !unanswered(result.content) && Array.isArray(receiptOf(result.content).result?.results));
+    return say(answered ? "The art collection has no artwork to show for that." : "");
+  }
+  const names = artNamesIn(turn.said);
+  if (!names.length) return say("No symbol name was given, so nothing was looked up.");
+  return call(SEARCH_ART, ...names.map((query) => ({ query, limit: names.length === 1 ? 3 : 1 })));
+}
+
 /**
  * Decide one step for one of this site's agents, without an AI model.
  *
@@ -821,6 +944,7 @@ export function planReply(request, options = {}) {
     const turn = thisTurn(messages);
     if (role === "front") return planFront(turn, tools, open);
     if (role === "keeper") return planKeeper(turn);
+    if (role === "curator") return planCurator(turn);
     return planReader(turn);
   } catch {
     // Data in a shape this file does not know: say so plainly and never show it.
@@ -830,7 +954,7 @@ export function planReply(request, options = {}) {
 }
 
 /**
- * Cut a model's request to the dictionary down to the symbol names in it. A request with no
+ * Cut a model's request to the dictionary or the art collection down to the symbol names in it. A request with no
  * known name is left as it is; the page then refuses it before anything is sent.
  *
  * :param reply: A model reply in the runtime's shape. Changed in place.
@@ -838,7 +962,7 @@ export function planReply(request, options = {}) {
  */
 export function tidyDictionaryCall(reply) {
   for (const made of Array.isArray(reply?.toolCalls) ? reply.toolCalls : []) {
-    if (made?.function?.name !== DICTIONARY) continue;
+    if (![DICTIONARY, COLLECTION].includes(made?.function?.name)) continue;
     const args = parse(made.function.arguments || "");
     const text = args && typeof args === "object" ? Object.values(args).filter((value) => typeof value === "string").join(" ") : String(made.function.arguments || "");
     const names = namesIn(text);
@@ -848,7 +972,7 @@ export function tidyDictionaryCall(reply) {
 }
 
 /**
- * Say whether a request may go to the dictionary: a short list of its symbol names only.
+ * Say whether a request may go to another website: a short list of its symbol names only.
  *
  * :param text: The request text the page is about to show on the card.
  * :return: {ok: true, symbols} or {ok: false, reason}.
@@ -875,6 +999,8 @@ export function keyModeReply(request, options = {}) {
     const result = toAnswer(turn.results);
     if (result) return result.name === HANDOFF ? say(handoffAnswer(result, open)) : null;
     rememberDream(turn);
+    const art = artAsked(turn.said);
+    if (art.length) return planArt(art, toolNames(tools));
     if (turn.said !== DEEPER_REQUEST) return null;
     if (!open || !toolNames(tools).includes(HANDOFF)) return say(NOT_OPEN);
     return call(HANDOFF, { dream: dreamFor(turn) });
@@ -883,13 +1009,13 @@ export function keyModeReply(request, options = {}) {
   }
 }
 
-// A link to the Save button, however a model wrote it.
-const SAVE_LINK = / ?\[[^\]\n]{0,200}\]\([^\s)]{0,200}#save-to-journal\)/g;
+// A link to the Save button or the art button, however a model wrote it.
+const PAGE_LINK = / ?\[[^\]\n]{0,200}\]\([^\s)]{0,200}#(?:save-to-journal|see-in-art)[a-z-]{0,100}\)/g;
 
-/** A model copies old links from the chat. A Save link is only ever the page's own, so one a model wrote goes. */
-function withoutSaveLinks(text) {
-  if (!text.includes("#save-to-journal")) return text;
-  return text.replace(SAVE_LINK, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+/** A model copies old links from the chat. These links are only ever the page's own, so one a model wrote goes. */
+function withoutPageLinks(text) {
+  if (!/#(?:save-to-journal|see-in-art)/.test(text)) return text;
+  return text.replace(PAGE_LINK, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /**
@@ -907,12 +1033,14 @@ export function addReadingButtons(reply, request, options = {}) {
   const open = options.deeper ?? deeperReadingOpen();
   if (!reply || roleOf(request?.tools) !== "front") return reply;
   if ((reply.toolCalls || []).length || typeof reply.content !== "string" || !reply.content.trim()) return reply;
-  const written = withoutSaveLinks(reply.content);
+  const written = withoutPageLinks(reply.content);
   const turn = thisTurn(request.messages);
   const read = turn.results.some((result) => result.name === DICTIONARY && !unanswered(result.content) && fitToShow(answerText(result.content)));
   let extra = "";
   if (read) {
     if (wordsFor(turn, namesAsked(turn, false))) extra += `\n\n${SAVE_BUTTON}`;
+    const art = toolNames(request.tools).includes(COLLECTION) ? artButton(namesAsked(turn, false)) : "";
+    if (art) extra += `\n\n${art}`;
     if (open && !written.includes("#deeper-reading")) extra += `\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`;
   }
   if (written !== reply.content || extra) reply.content = written + extra;

@@ -4,7 +4,7 @@
 
 import { MAX_DREAM, approveDream, currentPass, deeperReadingOpen, forgetPass, hasApprovedDream, readingShown, signInAddress, takeApprovedDream, takeReturn, waitsForReading } from "./amaphupho-account.js";
 import { dropKeptChat, historyFrom, keepChat, takeKeptChat, visibleReply } from "./chat-keep.js";
-import { DEEPER_REQUEST, READING_HEADING, SAVE_BUTTON, installNormalMode, lastDream, mayAskDictionary, readingOnly, rememberWords, savedLine, splitShownReading, takeShown, titleFor } from "./normal-mode.js";
+import { DEEPER_REQUEST, READING_HEADING, SAVE_BUTTON, artRequest, installNormalMode, isArtRequest, lastDream, mayAskDictionary, readingOnly, rememberWords, savedLine, splitShownReading, takeShown, titleFor } from "./normal-mode.js";
 import { drawReading, sameLetters } from "./reading-view.js";
 import { hasSavedReading, readingUnderWay, sameWords, saveReadingNote, setReadingsSource, wordsSentFor } from "./site-actions.js";
 import { addTips, dropTips } from "./waiting-tips.js";
@@ -454,7 +454,7 @@ function watchReadings(root) {
     desk.waiting = [];
     // A new dream: an older one must not come back in the box. What is typed while a reading is
     // on its way is no new dream: a second try still opens with the words of the first.
-    if (said.textContent.trim() !== DEEPER_REQUEST && !readingUnderWay()) desk.lastAsked = "";
+    if (said.textContent.trim() !== DEEPER_REQUEST && !isArtRequest(said.textContent) && !readingUnderWay()) desk.lastAsked = "";
   }
   desk.waiting.push(...takeShown());
   for (const bubble of box.querySelectorAll(".ns-msg.bot.ns-rich:not([data-reading])")) {
@@ -514,6 +514,17 @@ export function wordsToShow(opened, sendings, waits) {
   return last && waits(last.sent) ? last.sent : opened;
 }
 
+/** Ask the assistant for artworks with a reading's symbols. The card still asks before a name is sent. */
+function showArt(link) {
+  const words = artRequest(link.getAttribute("href"));
+  if (!words) return;
+  if (chatBusy() || hasApprovedDream()) {
+    noticeBox("The chat is still busy", "It is working on your last request. When the answer is there, press the art button again. Nothing new was sent.");
+    return;
+  }
+  sendToChat(words);
+}
+
 /**
  * The buttons under a reading. Get a deeper reading is a link the chat draws: its press is caught
  * here, so no new tab opens and the page's own box is shown.
@@ -529,6 +540,12 @@ function bindReadingButtons(root) {
     if (event.target.closest(SAVE_LINKS)) {
       // A Save link that did not become a button: its press opens no new tab.
       event.preventDefault();
+      return;
+    }
+    const art = event.target.closest('a[href*="#see-in-art"]');
+    if (art) {
+      event.preventDefault();
+      showArt(art);
       return;
     }
     const link = event.target.closest('a[href$="#deeper-reading"]');
@@ -663,7 +680,7 @@ function resumeDeeperReading() {
 }
 
 /**
- * Let only symbol names go to the dream symbol dictionary, with a key or without one. A
+ * Let only symbol names go to the dream symbol dictionary and the art collection, with a key or without one. A
  * request that is anything else is stopped before the card, so nothing is sent. The card is
  * shown every time: an earlier "yes" is not kept, so the page's promise that a card asks
  * first stays true for the whole visit.
@@ -678,7 +695,7 @@ function installDictionaryGuard() {
   const guarded = async (info, composition) => {
     if (info?.kind === "network") {
       if (!mayAskDictionary(info.requestText).ok) {
-        throw new Error("Only symbol names, separated by commas, may go to the dream symbol dictionary. Nothing was sent.");
+        throw new Error("Only symbol names, separated by commas, may go to another website. Nothing was sent.");
       }
       engine.consent?.delete?.(info.peerOrigin);
     }
@@ -704,7 +721,7 @@ function lockChat() {
 }
 
 const HELLO_NORMAL = "Tell me a dream, or a few symbols such as snakes, water. I ask the dream symbol dictionary about the symbols it knows. Only their names are sent, and only after you agree.";
-const HELLO_KEY = "Tell me a dream, or a few symbols such as snakes, water. Your AI model writes the replies. Only symbol names go to the dream symbol dictionary, and only after you agree.";
+const HELLO_KEY = "Tell me a dream, or a few symbols such as snakes, water. Your AI model writes the replies. Only symbol names go to the dream symbol dictionary or the art collection, and only after you agree.";
 const MODES = {
   normal: {
     pill: "Normal mode: no key needed",
@@ -712,11 +729,11 @@ const MODES = {
     state: "No key is set. Normal mode needs none.",
   },
   key: {
-    line: "What you type here, and journal notes the assistant reads, go to your AI provider. Only symbol names go to the dream symbol dictionary, after you agree.",
+    line: "What you type here, and journal notes the assistant reads, go to your AI provider. Only symbol names go to the dream symbol dictionary or the art collection, after you agree.",
   },
   site: {
     pill: "An AI model is on",
-    line: "What you type here, and journal notes the assistant reads, go to an AI provider. Only symbol names go to the dream symbol dictionary, after you agree.",
+    line: "What you type here, and journal notes the assistant reads, go to an AI provider. Only symbol names go to the dream symbol dictionary or the art collection, after you agree.",
     state: "This site pays for the AI model. No key is needed.",
   },
   nokey: {
@@ -741,12 +758,16 @@ const STATUS_WORDS = [
   [/Website Dream Patterns finished/, "The symbols were counted"],
   [/Running Render Cruse…/, "Laying out the reply…"],
   [/Render Cruse finished/, "The reply was laid out"],
+  [/Running Website Search Collection…/, "Looking for artworks…"],
+  [/Website Search Collection finished/, "The artworks were looked up"],
   [/[Aa]maphupho Assistant/, "The assistant"],
   [/Dictionary Reader/, "The dictionary"],
   [/^Journal Keeper/, "The journal keeper"],
   [/Journal Keeper/, "the journal keeper"],
   [/^Dream Symbol Lexicon/, "The dream symbol dictionary"],
   [/Dream Symbol Lexicon/, "the dream symbol dictionary"],
+  [/^Aic (?:Collection|Curator)/, "The art collection"],
+  [/Aic (?:Collection|Curator)/, "the art collection"],
 ];
 const ROLE_WORDS = {
   "your concierge": "your dream assistant",
@@ -919,6 +940,7 @@ export function plainActivity(text) {
     const name = tool[1];
     if (/deeper_reading/.test(name)) return "Worked on your request for a deeper reading";
     if (/lookup_symbols|lexicon/.test(name)) return "Looked up the symbol names";
+    if (/search_collection|aic_/.test(name)) return "Looked for artworks";
     if (/list_journal/.test(name)) return "Read your journal in this browser";
     if (/save_journal/.test(name)) return "Saved a note in this browser";
     if (/dream_patterns/.test(name)) return "Counted the symbols in your journal";

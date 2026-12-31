@@ -633,6 +633,24 @@ textarea { min-height: 8rem; resize: vertical; }
 #agent-app .ns-msg.bot .reading-status { flex: 1 1 14rem; color: var(--muted); font-size: 0.9em; }
 #agent-app .ns-msg.bot .reading-typed { color: var(--muted); font-size: 0.9em; }
 
+/* The art button under a reading: as quiet as Save to my journal. The page catches its press. */
+#agent-app .ns-msg.bot a[href*="#see-in-art"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.45rem 1.15rem;
+  border: 1px solid var(--leaf);
+  border-radius: 999px;
+  color: var(--leaf);
+  font-weight: 600;
+  text-decoration: none;
+}
+#agent-app .ns-msg.bot a[href*="#see-in-art"]:hover { background: var(--leaf-soft); }
+#agent-app .ns-msg.bot a[href*="#see-in-art"]:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
+@media (max-width: 600px) {
+  #agent-app .ns-msg.bot a[href*="#see-in-art"] { min-height: 44px; }
+}
+
 /* While amaphupho writes a deeper reading, short tips take turns under the chat's working line. They
    share one place, as big as the longest one, so the line keeps its size when the next one fades in. */
 #agent-app .ns-turn-status.with-tips { flex-wrap: wrap; row-gap: 0.65rem; }
