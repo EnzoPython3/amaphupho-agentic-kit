@@ -5,7 +5,7 @@
       "name": "amaphupho",
       "front_man": "amaphupho_assistant",
       "hocon": "./amaphupho.network.json",
-      "description": "Ask the dream symbol dictionary for a symbol reading, list your private dream journal, save a note in this browser, and count symbols that come back. With a key, replies can follow English, isiZulu or Sesotho.",
+      "description": "Ask the dream symbol dictionary for a symbol reading, list your private dream journal, save a note in this browser, count symbols that come back, and see a symbol in artworks from another site. With a key, replies can follow English, isiZulu or Sesotho.",
       "tags": [
         "agentified-website"
       ],
@@ -23,12 +23,13 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://agentic-dictionary.amaphupho.co.za"
+    "https://agentic-dictionary.amaphupho.co.za",
+    "https://open-docent-aic.open-docent.workers.dev"
   ],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls only the dream symbol dictionary origin in allowed_peers, after the visitor agrees, plus page-local actions. A deeper reading with the visitor's own amaphupho account is not switched on: that action sends nothing."
+    "note": "Calls only the two origins in allowed_peers, the dream symbol dictionary and an art collection run by another team, with symbol names only and after the visitor agrees, plus page-local actions. A deeper reading with the visitor's own amaphupho account is not switched on: that action sends nothing."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

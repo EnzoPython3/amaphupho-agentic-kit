@@ -12,6 +12,7 @@ const manifest = JSON.parse(read("public/agentic/agent-manifest.json"));
 const hocon = read("public/agentic/amaphupho.hocon");
 
 const DICTIONARY = "https://agentic-dictionary.amaphupho.co.za/dream_symbol_lexicon";
+const COLLECTION = "https://open-docent-aic.open-docent.workers.dev/aic_collection";
 const JOURNAL_TOOLS = ["website_list_journal_entries", "website_save_journal_note", "website_dream_patterns"];
 const HANDOFF = "website_ask_amaphupho_for_deeper_reading";
 
@@ -29,9 +30,9 @@ test("two agents, with the assistant first", () => {
   assert.equal(network.tools[0].name, "amaphupho_assistant");
 });
 
-test("the assistant talks to the visitor, the keeper and the dictionary, and holds no journal tool", () => {
+test("the assistant talks to the visitor, the keeper, the dictionary and the art collection, and holds no journal tool", () => {
   const front = agent("amaphupho_assistant");
-  assert.deepEqual(front.tools, ["journal_keeper", HANDOFF, DICTIONARY]);
+  assert.deepEqual(front.tools, ["journal_keeper", HANDOFF, DICTIONARY, COLLECTION]);
   for (const tool of JOURNAL_TOOLS) assert.equal(front.tools.includes(tool), false, tool);
 });
 
@@ -57,6 +58,18 @@ test("the dictionary is asked with symbol names only", () => {
   assert.match(front, /names only|only the names|symbol names/i);
   assert.match(front, /never/i);
   assert.match(front, /deeper reading/i);
+});
+
+test("the page may call the two partners and no other site", () => {
+  const origins = [DICTIONARY, COLLECTION].map((url) => new URL(url).origin);
+  assert.deepEqual(manifest.allowed_peers, origins);
+  assert.equal(manifest.peer_policy.mode, "closed");
+  for (const file of ["public/_headers", "netlify.toml", "scripts/serve-public.mjs"]) {
+    const frames = /frame-src ([^;]+);/.exec(read(file))[1].split(" ");
+    assert.deepEqual(frames, ["'self'", ...origins], file);
+    const connects = /connect-src ([^;]+);/.exec(read(file))[1].split(" ");
+    for (const origin of origins) assert.equal(connects.includes(origin), true, file);
+  }
 });
 
 test("the manifest and the network agree", () => {
