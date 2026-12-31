@@ -436,7 +436,7 @@ test("a line typed while amaphupho writes is no dream that was told, until it is
   assert.deepEqual(next([visitor(dream), visitor(typed), page("A reply.")], "save it"), note(typed));
 });
 
-test("the record of a deeper reading says when something was typed meanwhile, also when no reading came", async () => {
+test("the record of a deeper reading says when something was typed meanwhile, also when no reading came", { skip: "a deeper reading is switched off" }, async () => {
   const asked = [{ role: "user", content: DEEPER_REQUEST }, { role: "assistant", content: null, tool_calls: [] }];
   const typed = { role: "user", content: "I was a little afraid when I woke up" };
   takeShown();
@@ -454,7 +454,7 @@ test("the record of a deeper reading says when something was typed meanwhile, al
   }
 });
 
-test("with a key: a reading that came back is shown, whatever else the AI model asked for in the same step", async () => {
+test("with a key: a reading that came back is shown, whatever else the AI model asked for in the same step", { skip: "a deeper reading is switched off" }, async () => {
   const on = { deeper: true };
   const asked = [{ role: "user", content: "What does a river mean, and can I have a deeper reading?" }, { role: "assistant", content: null, tool_calls: [] }];
   const came = { role: "tool", name: HANDOFF, content: receipt("ask_amaphupho_for_deeper_reading", SHOWN) };
@@ -638,10 +638,9 @@ test("with a key: the page answers the deeper reading steps itself and keeps the
   const client = new FakeClient();
   assert.equal((await client.chat({ messages: [{ role: "user", content: "hello" }], tools: FRONT })).content, "from the model");
   assert.equal(modelCalls, 1);
-  // Switched on as shipped: the reading is shown by the page, word for word, without the AI model.
-  const shownOn = await client.chat({ messages: done, tools: FRONT });
-  assert.equal(shownOn.content.includes(READING), true);
-  assert.equal(shownOn.content.includes("from the model"), false);
+  // Switched off as shipped: the result of the action is still answered by the page.
+  const shownOff = await client.chat({ messages: done, tools: FRONT });
+  assert.equal(shownOff.content, NOT_OPEN);
   assert.equal(modelCalls, 1);
 });
 
@@ -1113,15 +1112,9 @@ test("Normal mode: each reading shown leaves one record, with the visitor's own 
   await normal.chat({ messages: [{ role: "user", content: "List the notes in the journal." }], tools: KEEPER_TOOLS });
   assert.deepEqual(takeShown(), []);
 
-  // A deeper reading: amaphupho's own words and the credits line.
-  const deep = await runWired(normal, DEEPER_REQUEST, { history });
-  records = takeShown();
-  assert.equal(records.length, 1);
-  assert.deepEqual(Object.keys(records[0]), ["kind", "text", "credits", "full"]);
-  assert.equal(records[0].kind, "deeper");
-  assert.equal(records[0].text, READING);
-  assert.equal(records[0].credits, "Credits left on your amaphupho account: 2.");
-  assert.equal(records[0].full, deep);
+  // A deeper reading is switched off: a request gets a plain answer, and leaves no record.
+  assert.equal(await runWired(normal, DEEPER_REQUEST, { history }), NOT_OPEN);
+  assert.deepEqual(takeShown(), []);
   // Any other outcome of the deeper reading is no record.
   await runWired(normal, DEEPER_REQUEST, { history, handoff: { ok: false, status: "busy", sentAnything: false } });
   assert.deepEqual(takeShown(), []);
@@ -1142,7 +1135,7 @@ test("with a key: the Save button goes only under a reading whose symbols one of
 
   // The line of this turn names the symbols: it is the words.
   let answer = await runWired(wiredClient(key, [lookUp("river, house"), modelSays("The model's reading of river and house.")]), dream);
-  assert.equal(answer, `The model's reading of river and house.\n\n${SAVE_BUTTON}\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`);
+  assert.equal(answer, `The model's reading of river and house.\n\n${SAVE_BUTTON}`);
   let records = takeShown();
   assert.equal(records.length, 1);
   assert.equal(records[0].kind, "short");
@@ -1157,7 +1150,7 @@ test("with a key: the Save button goes only under a reading whose symbols one of
 
   // A bare yes to "shall I look up snakes too?": no line names snakes, so there is no Save button and no record.
   answer = await runWired(wiredClient(key, [lookUp("snakes"), modelSays("About snakes.")]), "yes", { history });
-  assert.equal(answer, `About snakes.\n\n${DEEPER_NOTE}\n\n${DEEPER_BUTTON}`);
+  assert.equal(answer, "About snakes.");
   assert.deepEqual(takeShown(), []);
 
   // The newest line that names them all wins, and a request is never that line.
@@ -1189,13 +1182,9 @@ test("with a key: the Save button goes only under a reading whose symbols one of
   assert.equal(answer, `${READING_HEADING}\n\nWords a model wrote.`);
   assert.deepEqual(takeShown(), []);
 
-  // The real deeper reading, shown by the page itself, is one.
-  const deep = await runWired(wiredClient(key), DEEPER_REQUEST, { history });
-  records = takeShown();
-  assert.equal(records.length, 1);
-  assert.equal(records[0].kind, "deeper");
-  assert.equal(records[0].text, READING);
-  assert.equal(records[0].full, deep);
+  // A deeper reading is switched off: the page itself says so, and there is no record.
+  assert.equal(await runWired(wiredClient(key), DEEPER_REQUEST, { history }), NOT_OPEN);
+  assert.deepEqual(takeShown(), []);
 });
 
 test("the page can set and forget the last dream told", () => {

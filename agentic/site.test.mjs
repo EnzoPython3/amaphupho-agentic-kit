@@ -203,9 +203,9 @@ test("the line above the chat names the one time a dream leaves the page, only w
   assert.equal(modeLine("normal", false), plain);
   assert.equal(modeLine("normal", true), `${plain} A deeper reading is the one time a dream leaves this page.`);
   for (const kind of ["key", "nokey", "site"]) assert.equal(modeLine(kind, true), modeLine(kind, false), kind);
-  // The page's own privacy note is read in every mode, so it also says when this is not so.
+  // A deeper reading is switched off, so the page's own privacy note does not say it either.
   for (const page of ["../public/index.html", "../public/agentic/index.html"]) {
-    assert.match(readFileSync(new URL(page, import.meta.url), "utf8"), /Unless you add your own AI key, a deeper reading is the one time a dream leaves this page\./);
+    assert.doesNotMatch(readFileSync(new URL(page, import.meta.url), "utf8"), /a deeper reading is the one time a dream leaves this page/i);
   }
 });
 

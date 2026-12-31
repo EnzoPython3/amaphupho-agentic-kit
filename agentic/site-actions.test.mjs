@@ -183,7 +183,7 @@ test("stored notes this page cannot read do not break the journal", () => {
   }
 });
 
-test("the deeper reading action sends only words the visitor agreed to", async () => {
+test("the deeper reading action is switched off, and sends only words the visitor agreed to", async () => {
   const action = registered().ask_amaphupho_for_deeper_reading;
   assert.equal(action.effect, "irreversible");
   assert.equal(action.inputSchema.required, undefined);
@@ -191,12 +191,10 @@ test("the deeper reading action sends only words the visitor agreed to", async (
   assert.equal(action.inputSchema.properties.dream.maxLength, 2000);
   assert.equal(action.inputSchema.additionalProperties, false);
 
-  // Called without the visitor's yes it sends nothing, whatever it is given.
-  const cold = await action.execute({ dream: "I was in a river with my grandmother." }, {});
-  assert.deepEqual(cold, { ok: false, status: "not_agreed", sentAnything: false, note: "The visitor has not agreed to send a dream. Nothing was sent." });
-  assert.equal(JSON.stringify(cold).includes("river"), false);
-  // An empty address switches it off.
-  assert.equal((await deeperReading({}, { base: "" })).status, "not_open_yet");
+  // As shipped it is switched off: it sends nothing, whatever it is given.
+  const off = await action.execute({ dream: "I was in a river with my grandmother." }, {});
+  assert.deepEqual(off, { ok: false, status: "not_open_yet", sentAnything: false, note: "A deeper reading with an amaphupho account is not open on this page yet. Nothing was sent." });
+  assert.equal(JSON.stringify(off).includes("river"), false);
 
   // Switched on, with a signed-in tab.
   const sent = [];
