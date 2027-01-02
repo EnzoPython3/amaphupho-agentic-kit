@@ -123,7 +123,7 @@ test("the notes stand in a box of their own that scrolls inside, with the symbol
   assert.match(read("public/journal-ui.js"), /if \(notes\[0\]\?\.id !== topNote\) list\.parentElement\.scrollTop = 0;/);
 });
 
-test("the hero has one button, and a deeper reading is not offered while it is switched off", () => {
+test("the hero has one button, and a deeper reading is offered under a reading, not in the hero", () => {
   const css = read("public/site.css");
   for (const html of [home, assistantPage]) {
     const hero = block(html, "assistant", "section");
@@ -132,9 +132,14 @@ test("the hero has one button, and a deeper reading is not offered while it is s
     assert.doesNotMatch(hero, /cta-deeper|deeper reading|amaphupho\.co\.za|hero-note/i);
     const card = hero.slice(hero.indexOf('<div class="hero-card">'), hero.indexOf('id="assistant-status"'));
     assert.equal((card.match(/class="btn/g) || []).length, 1);
-    // Switched off: the page does not promise a deeper reading anywhere.
-    assert.equal(ACCOUNT_BASE, "");
-    assert.doesNotMatch(visible(html.slice(html.indexOf("<main"), html.indexOf("</main>"))), /deeper reading/i);
+    // Switched on: the page says plainly when a dream leaves it, and the policy lets it reach amaphupho only.
+    assert.equal(ACCOUNT_BASE, "https://www.amaphupho.co.za");
+    const words = visible(html.slice(html.indexOf("<main"), html.indexOf("</main>")));
+    assert.match(words, /Unless you add your own AI key, a deeper reading is the one time a dream leaves this page\. It goes to amaphupho\.co\.za under your own amaphupho account, and only after you press Send my dream\./);
+    assert.match(words, /press Get a deeper reading under a reading in the chat\. You sign in with your amaphupho account and come straight back here\./);
+    for (const file of ["public/_headers", "netlify.toml"]) {
+      assert.match(read(file), /connect-src 'self' [^;]*https:\/\/www\.amaphupho\.co\.za;/, file);
+    }
     // amaphupho.co.za is linked from the footer only.
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     assert.doesNotMatch(main, /href="https:\/\/www\.amaphupho\.co\.za/);
@@ -162,8 +167,7 @@ test("the pages say that a note keeps the reading too, and that the chat waits i
     const words = visible(html);
     assert.match(words, /Read the short notes that come back\. Press Save to my journal under them to keep your words and the reading in your private journal\./);
     assert.doesNotMatch(words, /Say save it/);
-    // A deeper reading is switched off, so the page does not speak of it.
-    assert.doesNotMatch(words, /deeper reading|While you sign in/i);
+    assert.match(visible(block(html, "deeper-note", "p")), /While you sign in, your recent chat is kept in this tab, so it can be put back when you come back\. $/);
   }
   const site = read("public/agentic/site.js");
   assert.match(site, /Your recent chat is kept in this tab, so it can be put back when you come back\. Notes in your journal stay as they are\./);
